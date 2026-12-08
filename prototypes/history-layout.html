@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GearLog – History Layout Prototype</title>
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <style>mark { background: oklch(var(--wa) / .45); color: inherit; border-radius: 2px; padding: 0 1px; }</style>
+</head>
+<body class="bg-base-200 min-h-screen">
+  <div class="navbar bg-base-100 shadow-sm px-4 gap-2 flex-wrap">
+    <div class="flex-1 gap-2">
+      <span class="text-xl font-bold">GearLog</span>
+      <span class="badge badge-outline">/history/ prototype</span>
+    </div>
+    <div role="tablist" class="tabs tabs-boxed">
+      <a role="tab" class="tab tab-active" data-layout="1">Layout 1 · Single table</a>
+      <a role="tab" class="tab" data-layout="2">Layout 2 · Split cards</a>
+    </div>
+    <label class="swap btn btn-sm btn-ghost btn-square" title="Theme">
+      <input type="checkbox" id="themeToggle" /><span class="swap-off">☀</span><span class="swap-on">☾</span>
+    </label>
+  </div>
+
+  <main class="max-w-7xl mx-auto p-4 space-y-4">
+    <p class="text-sm opacity-70">Filters are shared between layouts, so switching tabs compares the same result set. Sample data: 3 vehicles, 34 parts, 28 service logs.</p>
+
+    <!-- ===== Shared filter bar ===== -->
+    <div class="card bg-base-100 shadow-sm sticky top-0 z-10">
+      <div class="card-body p-3 gap-3">
+        <div class="flex flex-wrap gap-2 items-end">
+          <label class="form-control grow min-w-52">
+            <span class="label-text text-xs">Keyword</span>
+            <input id="q" type="search" class="input input-bordered input-sm" placeholder="Search name, notes, shop…" />
+          </label>
+          <label class="form-control w-48">
+            <span class="label-text text-xs">Vehicle</span>
+            <select id="vehicle" class="select select-bordered select-sm"></select>
+          </label>
+          <label class="form-control w-44">
+            <span class="label-text text-xs" id="statusLabel">Part status</span>
+            <select id="status" class="select select-bordered select-sm">
+              <option value="">All statuses</option>
+              <option>Planned</option><option>Ordered</option><option>Installed</option><option>Needs Replacement</option>
+            </select>
+          </label>
+          <label class="form-control w-44">
+            <span class="label-text text-xs">Sort</span>
+            <select id="sort" class="select select-bordered select-sm">
+              <option value="date-desc">Newest first</option>
+              <option value="date-asc">Oldest first</option>
+              <option value="cost-desc">Cost: high → low</option>
+              <option value="cost-asc">Cost: low → high</option>
+              <option value="name-asc">Name A → Z</option>
+            </select>
+          </label>
+          <button id="clear" class="btn btn-sm btn-ghost">Clear all</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs opacity-60">Tags (match any):</span>
+          <div id="tagPills" class="flex flex-wrap gap-1"></div>
+        </div>
+        <div id="activeChips" class="flex flex-wrap gap-1 text-xs"></div>
+      </div>
+    </div>
+
+    <!-- ===== Layout 1: single table with segmented toggle ===== -->
+    <section id="layout1" class="card bg-base-100 shadow-sm">
+      <div class="card-body p-4 gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="join">
+            <button class="btn btn-sm join-item" data-kind="parts">Parts <span class="badge badge-sm" id="cntParts"></span></button>
+            <button class="btn btn-sm join-item" data-kind="service">Service <span class="badge badge-sm" id="cntService"></span></button>
+          </div>
+          <div class="text-sm opacity-70" id="l1Summary"></div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="table table-sm table-zebra">
+            <thead id="l1Head"></thead>
+            <tbody id="l1Body"></tbody>
+          </table>
+        </div>
+        <div class="flex justify-center" id="l1Pager"></div>
+      </div>
+    </section>
+
+    <!-- ===== Layout 2: split side-by-side cards ===== -->
+    <section id="layout2" class="hidden grid gap-4 md:grid-cols-2">
+      <div class="card bg-base-100 shadow-sm">
+        <div class="card-body p-4 gap-3">
+          <div class="flex items-center justify-between">
+            <h2 class="card-title">Parts <span class="badge" id="l2cntParts"></span></h2>
+            <span class="text-sm opacity-70" id="l2sumParts"></span>
+          </div>
+          <ul id="l2Parts" class="space-y-2"></ul>
+          <div class="flex justify-center" id="l2PagerParts"></div>
+        </div>
+      </div>
+      <div class="card bg-base-100 shadow-sm">
+        <div class="card-body p-4 gap-3">
+          <div class="flex items-center justify-between">
+            <h2 class="card-title">Service <span class="badge" id="l2cntService"></span></h2>
+            <span class="text-sm opacity-70" id="l2sumService"></span>
+          </div>
+          <p id="l2StatusNote" class="text-xs opacity-60 hidden">Status filter applies to Parts only, so service logs are not filtered by it.</p>
+          <ul id="l2Service" class="space-y-2"></ul>
+          <div class="flex justify-center" id="l2PagerService"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+<script>
+// ---------- Sample data (deterministic) ----------
+const VEHICLES = [
+  { id: 1, name: '2003 Honda Accord' },
+  { id: 2, name: '2015 Subaru WRX' },
+  { id: 3, name: '1999 Toyota Tacoma' },
+];
+const TAGS = ['Engine', 'Drivetrain', 'Suspension', 'Electrical', 'Brakes', 'Interior'];
+const STATUS_BADGE = { 'Planned': 'badge-info', 'Ordered': 'badge-warning', 'Installed': 'badge-success', 'Needs Replacement': 'badge-error' };
+
+let seed = 42;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const pick = a => a[Math.floor(rnd() * a.length)];
+const dateBetween = () => {
+  const d = new Date(2025, 0, 1).getTime() + rnd() * (new Date(2026, 11, 5) - new Date(2025, 0, 1));
+  return new Date(d).toISOString().slice(0, 10);
+};
+const PART_NAMES = [
+  ['Coilovers', 'Suspension'], ['Sway bar end links', 'Suspension'], ['Cold air intake', 'Engine'], ['Turbo inlet pipe', 'Engine'],
+  ['Short shifter', 'Drivetrain'], ['Clutch kit', 'Drivetrain'], ['LED headlight bulbs', 'Electrical'], ['Wiring harness', 'Electrical'],
+  ['Big brake kit', 'Brakes'], ['Stainless brake lines', 'Brakes'], ['Bucket seat', 'Interior'], ['Shift knob', 'Interior'],
+  ['Oil catch can', 'Engine'], ['Limited-slip diff', 'Drivetrain'], ['Strut tower brace', 'Suspension'], ['Gauge pod + boost gauge', 'Electrical'],
+  ['Downpipe', 'Engine'], ['Lift kit 3"', 'Suspension'],
+];
+const SERVICE_NAMES = [
+  ['Oil change (5W-30)', ['Engine']], ['Tire rotation', ['Suspension']], ['Brake pad replacement', ['Brakes']], ['Transmission fluid', ['Drivetrain']],
+  ['Battery replacement', ['Electrical']], ['Coolant flush', ['Engine']], ['Alignment', ['Suspension']], ['Spark plugs', ['Engine', 'Electrical']],
+  ['Brake fluid flush', ['Brakes']], ['Cabin air filter', ['Interior']], ['Diff fluid change', ['Drivetrain']],
+];
+const SHOPS = ['DIY in garage', 'Discount Tire', 'Local shop – Ray\'s Auto', 'Dealer', 'Jiffy Lube'];
+const VENDORS = ['RockAuto', 'Amazon', 'FCP Euro', 'eBay', 'Summit Racing', 'Local parts store'];
+
+const PARTS = Array.from({ length: 34 }, (_, i) => {
+  const [name, tag] = pick(PART_NAMES);
+  const tags = rnd() < 0.3 ? [tag, pick(TAGS.filter(t => t !== tag))] : [tag];
+  return {
+    kind: 'part', id: i + 1, vehicle: pick(VEHICLES).id, name, tags,
+    status: pick(['Planned', 'Ordered', 'Installed', 'Installed', 'Installed', 'Needs Replacement']),
+    cost: Math.round(20 + rnd() * 1400), date: dateBetween(), notes: 'Bought from ' + pick(VENDORS), receipt: rnd() < 0.55,
+  };
+});
+const SERVICE = Array.from({ length: 28 }, (_, i) => {
+  const [name, tags] = pick(SERVICE_NAMES);
+  return {
+    kind: 'service', id: i + 1, vehicle: pick(VEHICLES).id, name, tags,
+    cost: Math.round((15 + rnd() * 380) * 100) / 100, date: dateBetween(), mileage: Math.round(40000 + rnd() * 140000),
+    notes: pick(SHOPS), receipt: rnd() < 0.6,
+  };
+});
+
+// ---------- Filter state ----------
+const PER_PAGE_L1 = 10, PER_PAGE_L2 = 5;
+const S = { layout: 1, kind: 'parts', q: '', vehicle: '', status: '', sort: 'date-desc', tags: new Set(), page: { l1: 1, parts: 1, service: 1 } };
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const money = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const vName = id => VEHICLES.find(v => v.id === id).name;
+const hl = text => {
+  const t = esc(text);
+  if (!S.q) return t;
+  const re = new RegExp('(' + S.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
+  return t.replace(re, '<mark>$1</mark>');
+};
+
+function filtered(list, applyStatus) {
+  const q = S.q.toLowerCase();
+  const out = list.filter(r =>
+    (!q || [r.name, r.notes, vName(r.vehicle), ...r.tags].join(' ').toLowerCase().includes(q)) &&
+    (!S.vehicle || r.vehicle === +S.vehicle) &&
+    (!S.tags.size || r.tags.some(t => S.tags.has(t))) &&
+    (!applyStatus || !S.status || r.status === S.status));
+  const [field, dir] = S.sort.split('-');
+  const m = dir === 'asc' ? 1 : -1;
+  out.sort((a, b) => field === 'cost' ? (a.cost - b.cost) * m
+    : field === 'name' ? a.name.localeCompare(b.name) * m
+    : a.date.localeCompare(b.date) * m);
+  return out;
+}
+const results = () => ({ parts: filtered(PARTS, true), service: filtered(SERVICE, false) });
+
+function pager(total, perPage, key) {
+  const pages = Math.max(1, Math.ceil(total / perPage));
+  if (S.page[key] > pages) S.page[key] = pages;
+  const cur = S.page[key];
+  if (pages === 1) return `<span class="text-xs opacity-50">${total} result${total === 1 ? '' : 's'}</span>`;
+  let b = `<button class="join-item btn btn-sm" data-page="${key}:${cur - 1}" ${cur === 1 ? 'disabled' : ''}>«</button>`;
+  for (let i = 1; i <= pages; i++) b += `<button class="join-item btn btn-sm ${i === cur ? 'btn-active' : ''}" data-page="${key}:${i}">${i}</button>`;
+  b += `<button class="join-item btn btn-sm" data-page="${key}:${cur + 1}" ${cur === pages ? 'disabled' : ''}>»</button>`;
+  return `<div class="join">${b}</div>`;
+}
+const slice = (list, key, per) => list.slice((S.page[key] - 1) * per, S.page[key] * per);
+const tagBadges = r => r.tags.map(t => `<span class="badge badge-ghost badge-sm ${S.tags.has(t) ? 'badge-primary' : ''}">${t}</span>`).join(' ');
+const receipt = r => r.receipt ? '<span title="Receipt attached">📎</span>' : '<span class="opacity-20">—</span>';
+const empty = (cols, msg = 'No records match these filters.') => cols
+  ? `<tr><td colspan="${cols}" class="text-center py-8 opacity-60">${msg}</td></tr>`
+  : `<li class="text-center py-8 opacity-60">${msg}</li>`;
+
+// ---------- Render ----------
+function render() {
+  const r = results();
+
+  // Tag pills
+  $('#tagPills').innerHTML = TAGS.map(t =>
+    `<button class="badge badge-lg cursor-pointer ${S.tags.has(t) ? 'badge-primary' : 'badge-outline'}" data-tag="${t}">${t}</button>`).join('');
+
+  // Active filter chips
+  const chips = [];
+  if (S.q) chips.push(['q', `“${S.q}”`]);
+  if (S.vehicle) chips.push(['vehicle', vName(+S.vehicle)]);
+  if (S.status) chips.push(['status', S.status]);
+  S.tags.forEach(t => chips.push(['tag:' + t, t]));
+  $('#activeChips').innerHTML = chips.length
+    ? '<span class="opacity-60 self-center">Active:</span>' + chips.map(([k, l]) => `<button class="badge badge-neutral gap-1" data-chip="${k}">${esc(l)} ✕</button>`).join('')
+    : '';
+
+  // Status filter context
+  const statusOff = S.layout === 1 && S.kind === 'service';
+  $('#status').disabled = statusOff;
+  $('#statusLabel').textContent = statusOff ? 'Part status (n/a for service)' : 'Part status';
+
+  $('#layout1').classList.toggle('hidden', S.layout !== 1);
+  $('#layout2').classList.toggle('hidden', S.layout !== 2);
+  document.querySelectorAll('[data-layout]').forEach(el => el.classList.toggle('tab-active', +el.dataset.layout === S.layout));
+
+  S.layout === 1 ? renderL1(r) : renderL2(r);
+}
+
+function renderL1(r) {
+  $('#cntParts').textContent = r.parts.length;
+  $('#cntService').textContent = r.service.length;
+  document.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('btn-primary', b.dataset.kind === S.kind));
+  const list = r[S.kind];
+  const total = list.reduce((a, x) => a + x.cost, 0);
+  $('#l1Summary').textContent = `${list.length} ${S.kind === 'parts' ? 'parts' : 'service logs'} · ${money(total)} total`;
+
+  if (S.kind === 'parts') {
+    $('#l1Head').innerHTML = '<tr><th>Date</th><th>Vehicle</th><th>Part</th><th>Tags</th><th>Status</th><th class="text-right">Price</th><th class="text-center">Receipt</th></tr>';
+    $('#l1Body').innerHTML = slice(list, 'l1', PER_PAGE_L1).map(p => `<tr>
+      <td class="whitespace-nowrap">${p.date}</td><td class="whitespace-nowrap">${hl(vName(p.vehicle))}</td>
+      <td><div class="font-medium">${hl(p.name)}</div><div class="text-xs opacity-60">${hl(p.notes)}</div></td>
+      <td>${tagBadges(p)}</td><td><span class="badge badge-sm whitespace-nowrap ${STATUS_BADGE[p.status]}">${p.status}</span></td>
+      <td class="text-right">${money(p.cost)}</td><td class="text-center">${receipt(p)}</td></tr>`).join('') || empty(7);
+  } else {
+    $('#l1Head').innerHTML = '<tr><th>Date</th><th>Vehicle</th><th>Service</th><th>Tags</th><th class="text-right">Mileage</th><th class="text-right">Cost</th><th class="text-center">Receipt</th></tr>';
+    $('#l1Body').innerHTML = slice(list, 'l1', PER_PAGE_L1).map(s => `<tr>
+      <td class="whitespace-nowrap">${s.date}</td><td class="whitespace-nowrap">${hl(vName(s.vehicle))}</td>
+      <td><div class="font-medium">${hl(s.name)}</div><div class="text-xs opacity-60">${hl(s.notes)}</div></td>
+      <td>${tagBadges(s)}</td><td class="text-right">${s.mileage.toLocaleString()} mi</td>
+      <td class="text-right">${money(s.cost)}</td><td class="text-center">${receipt(s)}</td></tr>`).join('') || empty(7);
+  }
+  $('#l1Pager').innerHTML = pager(list.length, PER_PAGE_L1, 'l1');
+}
+
+function renderL2(r) {
+  $('#l2cntParts').textContent = r.parts.length;
+  $('#l2cntService').textContent = r.service.length;
+  $('#l2sumParts').textContent = money(r.parts.reduce((a, x) => a + x.cost, 0));
+  $('#l2sumService').textContent = money(r.service.reduce((a, x) => a + x.cost, 0));
+  $('#l2StatusNote').classList.toggle('hidden', !S.status);
+
+  const item = (x, right, sub) => `<li class="rounded-box border border-base-300 p-3 hover:bg-base-200">
+    <div class="flex justify-between gap-2">
+      <div class="min-w-0"><div class="font-medium truncate">${hl(x.name)}</div>
+        <div class="text-xs opacity-60">${x.date} · ${hl(vName(x.vehicle))} · ${hl(x.notes)}</div></div>
+      <div class="text-right shrink-0"><div class="font-semibold">${money(x.cost)}</div>${right}</div>
+    </div>
+    <div class="flex flex-wrap items-center gap-1 mt-2">${tagBadges(x)}${sub}<span class="ml-auto text-sm">${receipt(x)}</span></div>
+  </li>`;
+  $('#l2Parts').innerHTML = slice(r.parts, 'parts', PER_PAGE_L2).map(p =>
+    item(p, `<span class="badge badge-sm whitespace-nowrap ${STATUS_BADGE[p.status]}">${p.status}</span>`, '')).join('') || empty(0);
+  $('#l2Service').innerHTML = slice(r.service, 'service', PER_PAGE_L2).map(s =>
+    item(s, `<div class="text-xs opacity-60">${s.mileage.toLocaleString()} mi</div>`, '')).join('') || empty(0);
+  $('#l2PagerParts').innerHTML = pager(r.parts.length, PER_PAGE_L2, 'parts');
+  $('#l2PagerService').innerHTML = pager(r.service.length, PER_PAGE_L2, 'service');
+}
+
+// ---------- Events ----------
+const resetPages = () => { S.page = { l1: 1, parts: 1, service: 1 }; };
+$('#vehicle').innerHTML = '<option value="">All vehicles</option>' + VEHICLES.map(v => `<option value="${v.id}">${v.name}</option>`).join('');
+
+let qTimer;
+$('#q').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.q = e.target.value.trim(); resetPages(); render(); }, 200); });
+['vehicle', 'status', 'sort'].forEach(id => $('#' + id).addEventListener('change', e => { S[id] = e.target.value; resetPages(); render(); }));
+$('#clear').addEventListener('click', () => {
+  Object.assign(S, { q: '', vehicle: '', status: '', sort: 'date-desc', tags: new Set() });
+  $('#q').value = ''; $('#vehicle').value = ''; $('#status').value = ''; $('#sort').value = 'date-desc';
+  resetPages(); render();
+});
+document.body.addEventListener('click', e => {
+  const t = e.target.closest('[data-tag],[data-chip],[data-kind],[data-layout],[data-page]');
+  if (!t) return;
+  if (t.dataset.tag) { S.tags.has(t.dataset.tag) ? S.tags.delete(t.dataset.tag) : S.tags.add(t.dataset.tag); resetPages(); }
+  if (t.dataset.chip) {
+    const k = t.dataset.chip;
+    if (k.startsWith('tag:')) S.tags.delete(k.slice(4));
+    else { S[k] = ''; $('#' + k).value = ''; }
+    resetPages();
+  }
+  if (t.dataset.kind) { S.kind = t.dataset.kind; S.page.l1 = 1; }
+  if (t.dataset.layout) S.layout = +t.dataset.layout;
+  if (t.dataset.page) { const [k, n] = t.dataset.page.split(':'); S.page[k] = +n; }
+  render();
+});
+$('#themeToggle').addEventListener('change', e => document.documentElement.dataset.theme = e.target.checked ? 'dark' : 'light');
+
+render();
+</script>
+</body>
+</html>

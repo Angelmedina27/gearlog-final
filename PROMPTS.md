@@ -27,3 +27,176 @@ Each entry has this shape:
     - **Outcome:** what was built and what was kept
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
+
+## 2026-12-08 — PRD and 12-phase implementation plan for GearLog
+
+### Prompts
+1. `/to-prd Read our completed /grill-me interview decisions in PROMPTS.md, along with project-idea.md, docs/research/vin-api.md (NHTSA vPIC), and both prototypes (prototypes/budget-and-status.html and Layout 1 from prototypes/history-layout.html), and turn them into the PRD.`
+2. `/prd-to-plan Create the phased implementation plan from prd/gearlog.md.`
+3. Merge 10 and 11 and merge 13 and 14 so it is 12 phases total, keep Phase 6 together as-is, and keep the current phase order.
+4. Write this session log to PROMPTS.md according to its instructions.
+
+### Summary
+- **Outcome:** Two new files were written; neither has been committed
+  and no code was written.
+  `prd/gearlog.md` has 88 user stories and
+  covers implementation decisions, out-of-scope items and further
+  notes. It includes the vPIC decode rules, the transition table, the
+  budget formulas with the $1,000 / $700 / $400 scenario, the History
+  page as Layout 1, receipt privacy, the deletion rules, the DRF API and
+  the test list. `plans/gearlog.md` lists the durable decisions (apps,
+  namespaced pk-based URLs, models and relationships, 404 ownership
+  rule, shared status and budget logic). It then has 12 tracer-bullet
+  phases, each with user stories and acceptance criteria: setup and
+  accounts → vehicles → VIN decode → parts and tags → status changes →
+  budget panel → create replacement → maintenance → receipts → history
+  page → API read → API writes, status action, budget endpoint and demo
+  script.
+- **Deviations:** The agent first proposed 14 phases. The user merged
+  the two History phases (10 + 11) and the two API write phases
+  (13 + 14). The user also kept Phase 6 (budget) as one phase instead of
+  splitting it as the agent offered, and kept the original order.
+- **Sideways:** The grill-me decision table and the agreed field list
+  were never saved to the repo; PROMPTS.md has only a summary. The
+  PRD's field list was therefore rebuilt from the prototypes, and the
+  agent flagged five assumptions to confirm:
+  - username login
+  - the linked "Create replacement" flow
+  - the direct Planned → Installed transition, which comes from the
+    prototype
+  - the reconstructed field list
+  - keeping a replacement part (with its link cleared) when the
+    original is deleted
+
+  These are still unconfirmed and the plan builds on them. The PRD also
+  adds a few details that weren't explicitly discussed: VIN character
+  validation (no I/O/Q), a receipt size cap, a 10% low-budget notice
+  taken from the prototype, and history filters kept in the URL.
+
+## 2026-12-08 — Interactive HTML prototypes: build budget/status and /history/ layouts
+
+### Prompts
+1. Build two self-contained interactive HTML/Tailwind/DaisyUI prototypes in prototypes/ to test our core UI layouts and logic before writing the PRD:
+
+   1. prototypes/budget-and-status.html — An interactive prototype for a single vehicle's Build Budget panel and Parts list so I can test the exact budget math, plus a toggle showing a separate Routine Maintenance total that does not affect the build budget.
+   2. prototypes/history-layout.html — An interactive prototype comparing two layouts. Layout 1: clean single table with a Parts / Service segmented toggle and top filter bar vs. Layout 2: split side-by-side cards for the /history/ page with keyword search, vehicle filter, tag pills, status filter, and sorting.
+
+   Do not modify any existing files outside prototypes/.
+2. Write this session log to PROMPTS.md according to its instructions.
+
+### Summary
+- **Outcome:** Two single-file prototypes were created in `prototypes/`
+  (not committed). They load Tailwind 3.4.16 and DaisyUI 4.12.10 from a
+  CDN and use plain JavaScript with no backend.
+  `budget-and-status.html` has a Build Budget panel with a stacked
+  bar, number cards and a formula line (Available now = Budget − Spent −
+  Committed; After plans = Available now − Planned). Its parts table has
+  inline price editing and shows only the status buttons allowed by the
+  transition table. A "Plan replacement" button adds a linked Planned
+  part. The page also has a "No budget" option, a change log showing
+  how each action moves the totals, and a Routine Maintenance toggle
+  whose total stays separate from the budget. A "Load BR6 scenario"
+  button sets a $1,000 budget with $700 installed. Adding the $400 part
+  then gives: Planned leaves Available at $300 and After plans at
+  −$100 (warning); Ordered takes Available to −$100 (confirm box);
+  Installed doesn't change Available. `history-layout.html` has tabs
+  for the two layouts with shared filters (keyword search with
+  highlighting, vehicle, part status, sort, match-any tag pills and
+  removable chips) on seeded sample data. Layout 1 is one paginated
+  table with a Parts/Service toggle; Layout 2 is two paginated cards
+  side by side. Only `prototypes/` and this log were changed.
+- **Deviations:** No recommendations were overridden and no questions
+  were asked. Without being asked, the agent added two checkboxes to
+  the budget page (Needs Replacement counts as spent; block vs. warn
+  when going over budget) and a BR6 scenario button. Planned → Installed
+  is allowed directly (for parts bought in a store); check this against
+  the transition table from the grill-me session.
+- **Sideways:** The JavaScript was never run. Node isn't installed, so
+  the syntax check failed to start, and no browser test was done.
+  Opening the files is the first real test. While re-reading, the agent
+  replaced the stacked bar's DaisyUI tooltips with plain `title`
+  attributes, because the bar's `overflow-hidden` would have cut them
+  off. The final reply listed Needs Replacement counting as spent,
+  warning instead of blocking, and the linked replacement flow as
+  "open questions", although the grill-me session had already settled
+  them. The prototype's defaults do match those decisions. The vehicle
+  header uses VIN `1HGCM82633A004176`, which the research session found
+  fails its check digit (`1HGCM82693A004176` is the valid one).
+
+## 2026-12-08 — VIN decoder API research (vPIC vs. Auto.dev vs. CarMD)
+
+### Prompts
+1. `/research Compare the NHTSA vPIC VIN Decoder API against at least one alternative VIN API (such as Auto.dev or CarMD) for GearLog—checking official documentation, free-tier terms/pricing, rate limits, authentication requirements, and exact JSON response fields for year, make, model, and engine. Save the cited findings to docs/research/vin-api.md.`
+2. Write this session log to PROMPTS.md according to its instructions.
+
+### Summary
+- **Outcome:** A background agent wrote `docs/research/vin-api.md`
+  (not committed), comparing NHTSA vPIC, Auto.dev and CarMD with cited
+  sources. vPIC was checked with live calls: free, no key, `format=json`
+  required for JSON, and `DecodeVinValues` returns string fields
+  `ModelYear`, `Make`, `Model`, `DisplacementL`, `EngineCylinders` and
+  `EngineModel`. Bad VINs still return HTTP 200, so success is read from
+  `ErrorCode` ("0" = clean). Auto.dev (docs only, no key used): 1,000
+  free calls/month at 5 req/s, Bearer key auth, internal-use-only terms,
+  engine as a single string. Recommendation: vPIC `DecodeVinValues` with
+  a short timeout and fallback to manual entry, matching the earlier
+  grill-me decision; Auto.dev is the only realistic alternative.
+- **Deviations:** None. No follow-up questions were asked.
+- **Sideways:** The example VIN `1HGCM82633A004176` (written by the
+  main agent into the research brief) fails its check digit; the
+  corrected `1HGCM82693A004176` should be the test fixture. NHTSA's own
+  pages conflict on rate limiting (the API page mentions a traffic rate
+  control; the FAQ says no daily limit). CarMD's API hosts were
+  unreachable and `carmd.com/api` returned 404, so its section relies on
+  a December 2025 Internet Archive copy of its docs, and its free-tier
+  size is unconfirmed (secondary sources conflict). The research agent
+  did the work itself instead of spawning a further agent as the skill
+  describes; this didn't affect the result. The main session reported
+  the findings from the agent's summary without re-reading the file.
+
+## 2026-12-08 — Grill-me design interview for GearLog (14 decisions)
+
+### Prompts
+1. `/skills`
+2. `/grill-me project-idea.md`
+3. Option 2
+4. Option 1
+5. Option 1, and yes I agree with the shared rules.
+6. Option 1 and yes the transition table looks right
+7. Option 1, and yes I agree with all the shared rules.
+8. Option 1, and yes I agree that Needs Replacement parts still count as Spent and that going over budget only shows a warning.
+9. Option 1, and yes I agree with all the shared rules.
+10. Option 1 and yes I agree with the three test cases.
+11. Option 1
+12. Option 1 and yes I agree with the proposed details.
+13. Option 1, and yes, I agree with all the shared details.
+14. Option 1, and no changes to the fields.
+15. Option 1, and yes, I agree with the entire test coverage list.
+16. Option 1
+17. Write this session log to PROMPTS.md according to its instructions.
+
+### Summary
+- **Outcome:** No code was written. The interview settled 14 design
+  decisions for GearLog: a custom `AbstractUser`; global admin-managed
+  tags; an HTMX "Decode VIN" button using NHTSA vPIC with a manual
+  fallback and VIN unique per owner; a part status transition table with
+  `change_status()` and a linked "Create replacement" flow; a single
+  decimal `price`; live budget groups (Spent = Installed + Needs
+  Replacement, Committed = Ordered, Planned) that warn instead of block,
+  with maintenance kept separate; one validated receipt per part or log,
+  served only through ownership-checked views (404 for other users);
+  cascading deletes with confirmation pages and `post_delete` +
+  `on_commit` file cleanup; a `/history/` page with a Parts/Service
+  toggle; a token-authenticated read/write DRF API with a status action
+  and a budget endpoint; the proposed fields; pytest + pytest-django;
+  and the apps `accounts`, `garage` and `api`. The full decision table
+  is in the conversation's final summary. The suggested next step is
+  `/to-prd`.
+- **Deviations:** None. Every recommended option was accepted. Two
+  follow-up sub-questions went unanswered, so the agent assumed the
+  recommended defaults and said so: username login (Q1) and the linked
+  "Create replacement" flow for Needs Replacement parts (Q4, option a).
+  These two should be confirmed.
+- **Sideways:** Nothing failed. The `/skills` command reported "No
+  changes". Page layout and visual design (DaisyUI) and Ruff settings
+  were not discussed.

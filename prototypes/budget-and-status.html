@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GearLog – Budget &amp; Status Prototype</title>
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+</head>
+<body class="bg-base-200 min-h-screen">
+  <!-- Navbar -->
+  <div class="navbar bg-base-100 shadow-sm px-4">
+    <div class="flex-1 gap-2">
+      <span class="text-xl font-bold">GearLog</span>
+      <span class="badge badge-outline">Prototype: Budget &amp; Parts</span>
+    </div>
+    <div class="flex-none gap-2">
+      <button id="btnScenario" class="btn btn-sm btn-primary">Load BR6 scenario</button>
+      <button id="btnReset" class="btn btn-sm btn-ghost">Reset</button>
+      <label class="swap swap-rotate btn btn-sm btn-ghost btn-square" title="Theme">
+        <input type="checkbox" id="themeToggle" />
+        <span class="swap-off">☀</span><span class="swap-on">☾</span>
+      </label>
+    </div>
+  </div>
+
+  <main class="max-w-7xl mx-auto p-4 grid gap-4 lg:grid-cols-3">
+    <!-- LEFT: vehicle + budget + parts -->
+    <section class="lg:col-span-2 space-y-4">
+      <!-- Vehicle header -->
+      <div class="card bg-base-100 shadow-sm">
+        <div class="card-body p-4 flex-row flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 class="text-2xl font-bold">2003 Honda Accord</h1>
+            <p class="text-sm opacity-70 font-mono">VIN 1HGCM82633A004176</p>
+          </div>
+          <label class="label cursor-pointer gap-2">
+            <span class="label-text">Show routine maintenance</span>
+            <input id="maintToggle" type="checkbox" class="toggle toggle-secondary" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Build budget panel -->
+      <div class="card bg-base-100 shadow-sm">
+        <div class="card-body p-4 gap-3">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <h2 class="card-title">Build Budget</h2>
+            <div class="flex items-end gap-2">
+              <label class="form-control w-40">
+                <span class="label-text text-xs">Budget ($)</span>
+                <input id="budgetInput" type="number" min="0" step="1" class="input input-bordered input-sm" />
+              </label>
+              <label class="label cursor-pointer gap-1 pb-1">
+                <input id="noBudget" type="checkbox" class="checkbox checkbox-sm" />
+                <span class="label-text text-xs">No budget</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="budgetAlert"></div>
+
+          <!-- Stacked bar -->
+          <div id="barWrap">
+            <div class="w-full h-5 rounded-full bg-base-300 overflow-hidden flex" id="bar"></div>
+            <div class="flex flex-wrap gap-4 text-xs mt-2">
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-success inline-block"></span>Spent</span>
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-warning inline-block"></span>Committed (ordered)</span>
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-info inline-block"></span>Planned</span>
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-error inline-block"></span>Over budget</span>
+            </div>
+          </div>
+
+          <div class="stats stats-vertical sm:stats-horizontal bg-base-200 w-full" id="stats"></div>
+
+          <p class="text-xs opacity-60" id="formula"></p>
+        </div>
+      </div>
+
+      <!-- Parts list -->
+      <div class="card bg-base-100 shadow-sm">
+        <div class="card-body p-4 gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="card-title">Parts</h2>
+            <span class="text-xs opacity-60">Prices are editable inline. Status buttons show only allowed transitions.</span>
+          </div>
+
+          <form id="addForm" class="flex flex-wrap gap-2 items-end">
+            <label class="form-control grow min-w-40">
+              <span class="label-text text-xs">Part name</span>
+              <input name="name" required class="input input-bordered input-sm" placeholder="e.g. Turbo inlet pipe" />
+            </label>
+            <label class="form-control w-28">
+              <span class="label-text text-xs">Price ($)</span>
+              <input name="price" type="number" min="0" step="0.01" required class="input input-bordered input-sm" />
+            </label>
+            <label class="form-control w-36">
+              <span class="label-text text-xs">Tag</span>
+              <select name="tag" class="select select-bordered select-sm">
+                <option>Engine</option><option>Drivetrain</option><option>Suspension</option><option>Electrical</option>
+              </select>
+            </label>
+            <button class="btn btn-sm btn-primary">Add as Planned</button>
+          </form>
+
+          <div class="overflow-x-auto">
+            <table class="table table-sm">
+              <thead><tr><th>Part</th><th>Tag</th><th class="w-32">Price</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="partsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Maintenance (separate) -->
+      <div id="maintCard" class="card bg-base-100 shadow-sm border-2 border-dashed border-secondary hidden">
+        <div class="card-body p-4 gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="card-title">Routine Maintenance <span class="badge badge-secondary badge-outline">not in build budget</span></h2>
+            <div class="text-right">
+              <div class="text-xs opacity-60">Maintenance total</div>
+              <div class="text-2xl font-bold" id="maintTotal"></div>
+            </div>
+          </div>
+          <form id="maintForm" class="flex flex-wrap gap-2 items-end">
+            <label class="form-control grow min-w-40">
+              <span class="label-text text-xs">Service</span>
+              <input name="name" required class="input input-bordered input-sm" placeholder="e.g. Brake fluid flush" />
+            </label>
+            <label class="form-control w-36">
+              <span class="label-text text-xs">Date</span>
+              <input name="date" type="date" required class="input input-bordered input-sm" />
+            </label>
+            <label class="form-control w-28">
+              <span class="label-text text-xs">Cost ($)</span>
+              <input name="cost" type="number" min="0" step="0.01" required class="input input-bordered input-sm" />
+            </label>
+            <button class="btn btn-sm btn-secondary">Add log</button>
+          </form>
+          <table class="table table-sm">
+            <thead><tr><th>Date</th><th>Service</th><th class="text-right">Cost</th><th></th></tr></thead>
+            <tbody id="maintBody"></tbody>
+          </table>
+          <div class="text-sm bg-base-200 rounded-box p-3" id="combined"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: rules + log -->
+    <aside class="space-y-4">
+      <div class="card bg-base-100 shadow-sm">
+        <div class="card-body p-4 gap-2">
+          <h2 class="card-title text-base">Rules under test</h2>
+          <label class="label cursor-pointer justify-start gap-2">
+            <input id="ruleNR" type="checkbox" class="checkbox checkbox-sm" checked />
+            <span class="label-text text-sm">“Needs Replacement” parts still count as <b>spent</b></span>
+          </label>
+          <label class="label cursor-pointer justify-start gap-2">
+            <input id="ruleBlock" type="checkbox" class="checkbox checkbox-sm" />
+            <span class="label-text text-sm"><b>Block</b> ordering/installing past budget (otherwise warn only)</span>
+          </label>
+          <div class="divider my-1 text-xs">Allowed status transitions</div>
+          <ul class="text-sm space-y-1" id="transitionList"></ul>
+        </div>
+      </div>
+
+      <div class="card bg-base-100 shadow-sm">
+        <div class="card-body p-4 gap-2">
+          <div class="flex items-center justify-between">
+            <h2 class="card-title text-base">Change log</h2>
+            <button id="clearLog" class="btn btn-xs btn-ghost">Clear</button>
+          </div>
+          <p class="text-xs opacity-60">Each action shows how “Available now” and “After plans” moved.</p>
+          <ol id="log" class="text-sm space-y-2 max-h-[28rem] overflow-y-auto"></ol>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Over-budget confirm modal -->
+  <dialog id="overModal" class="modal">
+    <div class="modal-box">
+      <h3 class="font-bold text-lg">This goes over budget</h3>
+      <p class="py-3" id="overMsg"></p>
+      <div class="modal-action">
+        <button class="btn btn-ghost" id="overCancel">Cancel</button>
+        <button class="btn btn-warning" id="overOk">Continue anyway</button>
+      </div>
+    </div>
+  </dialog>
+
+<script>
+// ---------- Domain rules ----------
+const STATUSES = ['Planned', 'Ordered', 'Installed', 'Needs Replacement'];
+const TRANSITIONS = {
+  'Planned':           [{ to: 'Ordered', label: 'Order' }, { to: 'Installed', label: 'Install (bought in-store)' }],
+  'Ordered':           [{ to: 'Installed', label: 'Install' }, { to: 'Planned', label: 'Cancel order' }],
+  'Installed':         [{ to: 'Needs Replacement', label: 'Flag: needs replacement' }],
+  'Needs Replacement': [{ to: 'Installed', label: 'Resolve (back to Installed)' }],
+};
+const BADGE = { 'Planned': 'badge-info', 'Ordered': 'badge-warning', 'Installed': 'badge-success', 'Needs Replacement': 'badge-error' };
+
+// ---------- State ----------
+let state, nextId = 1, pendingAction = null;
+const blank = () => ({ budget: 1000, noBudget: false, parts: [], maint: [], log: [] });
+
+function seedDefault() {
+  nextId = 1;
+  state = blank();
+  state.budget = 2500;
+  addPart('Coilovers', 1200, 'Suspension', 'Installed', true);
+  addPart('Short shifter', 180, 'Drivetrain', 'Ordered', true);
+  addPart('Cold air intake', 320, 'Engine', 'Planned', true);
+  addPart('Wiring harness', 90, 'Electrical', 'Needs Replacement', true);
+  seedMaint();
+}
+function seedScenario() {
+  // BR6: $1,000 budget, $700 already installed, then plan → order → install a $400 part
+  nextId = 1;
+  state = blank();
+  state.budget = 1000;
+  addPart('Coilovers', 450, 'Suspension', 'Installed', true);
+  addPart('Cold air intake', 250, 'Engine', 'Installed', true);
+  seedMaint();
+  logEvent('Scenario loaded: $1,000 budget, $700 installed. Now add a $400 part and step it Planned → Ordered → Installed, then edit its price.', null);
+}
+function seedMaint() {
+  state.maint = [
+    { id: nextId++, name: 'Oil change (5W-30)', date: '2026-09-14', cost: 64.99 },
+    { id: nextId++, name: 'Tire rotation', date: '2026-10-02', cost: 25 },
+    { id: nextId++, name: 'Wiper blades', date: '2026-11-19', cost: 38.5 },
+  ];
+}
+
+// ---------- Math ----------
+function totals() {
+  const sum = s => state.parts.filter(p => s.includes(p.status)).reduce((a, p) => a + p.price, 0);
+  const spentStatuses = ruleNR.checked ? ['Installed', 'Needs Replacement'] : ['Installed'];
+  const spent = sum(spentStatuses);
+  const committed = sum(['Ordered']);
+  const planned = sum(['Planned']);
+  const B = state.noBudget ? null : state.budget;
+  return {
+    spent, committed, planned,
+    budget: B,
+    available: B === null ? null : B - spent - committed,
+    afterPlans: B === null ? null : B - spent - committed - planned,
+    maint: state.maint.reduce((a, m) => a + m.cost, 0),
+  };
+}
+const $ = s => document.querySelector(s);
+const fmt = n => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtD = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- Mutations (all go through act() so the log captures deltas) ----------
+function act(description, fn) {
+  const before = totals();
+  fn();
+  const after = totals();
+  logEvent(description, { before, after });
+  render();
+}
+function logEvent(text, d) { state.log.unshift({ text, d, t: new Date().toLocaleTimeString() }); }
+
+function addPart(name, price, tag, status = 'Planned', silent = false) {
+  const p = { id: nextId++, name, price: +price, tag, status };
+  if (silent) state.parts.push(p);
+  else act(`Added “${name}” (${fmt(+price)}) as Planned`, () => state.parts.push(p));
+}
+
+// Would this transition push "Available now" below 0?
+function wouldExceed(part, to) {
+  if (state.noBudget) return null;
+  const t = totals();
+  const consumes = s => s === 'Ordered' || s === 'Installed' || (s === 'Needs Replacement' && ruleNR.checked);
+  const delta = (consumes(to) ? part.price : 0) - (consumes(part.status) ? part.price : 0);
+  const newAvail = t.available - delta;
+  return delta > 0 && newAvail < 0 ? newAvail : null;
+}
+
+function changeStatus(id, to) {
+  const p = state.parts.find(x => x.id === id);
+  const over = wouldExceed(p, to);
+  const doIt = () => act(`“${p.name}”: ${p.status} → ${to}`, () => { p.status = to; });
+  if (over === null) return doIt();
+  if (ruleBlock.checked) {
+    logEvent(`Blocked: “${p.name}” → ${to} would leave Available at ${fmt(over)}.`, null);
+    return render();
+  }
+  $('#overMsg').innerHTML = `Moving <b>${esc(p.name)}</b> to <b>${to}</b> leaves <b>Available now</b> at <span class="text-error font-bold">${fmt(over)}</span>.`;
+  pendingAction = doIt;
+  $('#overModal').showModal();
+}
+
+function editPrice(id, val) {
+  const p = state.parts.find(x => x.id === id);
+  const v = Math.max(0, +val || 0);
+  if (v === p.price) return;
+  act(`Price edit on “${p.name}” (${p.status}): ${fmt(p.price)} → ${fmt(v)}`, () => { p.price = v; });
+}
+
+function deletePart(id) {
+  const p = state.parts.find(x => x.id === id);
+  act(`Deleted “${p.name}” (${p.status}, ${fmt(p.price)})`, () => { state.parts = state.parts.filter(x => x.id !== id); });
+}
+
+function planReplacement(id) {
+  const p = state.parts.find(x => x.id === id);
+  act(`Planned replacement for “${p.name}” (original stays as Needs Replacement)`, () => {
+    state.parts.push({ id: nextId++, name: p.name + ' (replacement)', price: p.price, tag: p.tag, status: 'Planned', replaces: p.id });
+  });
+}
+
+// ---------- Render ----------
+function render() {
+  const t = totals();
+  $('#budgetInput').value = state.budget;
+  $('#budgetInput').disabled = state.noBudget;
+  $('#noBudget').checked = state.noBudget;
+
+  // Bar
+  const bar = $('#bar');
+  if (state.noBudget) {
+    $('#barWrap').classList.add('hidden');
+  } else {
+    $('#barWrap').classList.remove('hidden');
+    const scale = Math.max(t.budget, t.spent + t.committed + t.planned) || 1;
+    const seg = (v, cls, label) => v > 0 ? `<div class="${cls} h-full" style="width:${v / scale * 100}%" title="${label} ${fmt(v)}"></div>` : '';
+    let html = '';
+    // Fill up to budget with real segments; anything beyond budget shows red
+    let room = t.budget;
+    for (const [v, cls, label] of [[t.spent, 'bg-success', 'Spent'], [t.committed, 'bg-warning', 'Committed'], [t.planned, 'bg-info', 'Planned']]) {
+      const inside = Math.max(0, Math.min(v, room));
+      html += seg(inside, cls, label);
+      room -= inside;
+    }
+    const overflow = t.spent + t.committed + t.planned - t.budget;
+    html += seg(Math.max(0, overflow), 'bg-error', 'Over by');
+    bar.innerHTML = html;
+  }
+
+  // Stats
+  const stat = (title, val, desc, cls = '') => `<div class="stat py-2 px-4"><div class="stat-title text-xs">${title}</div><div class="stat-value text-xl ${cls}">${val}</div><div class="stat-desc">${desc}</div></div>`;
+  let s = '';
+  if (!state.noBudget) s += stat('Budget', fmt(t.budget), 'set by owner');
+  s += stat('Spent', fmt(t.spent), ruleNR.checked ? 'Installed + Needs Repl.' : 'Installed only', 'text-success');
+  s += stat('Committed', fmt(t.committed), 'Ordered, not installed', 'text-warning');
+  s += stat('Planned', fmt(t.planned), 'wishlist, no money out', 'text-info');
+  if (!state.noBudget) {
+    s += stat('Available now', fmt(t.available), 'Budget − Spent − Committed', t.available < 0 ? 'text-error' : '');
+    s += stat('After plans', fmt(t.afterPlans), 'Available − Planned', t.afterPlans < 0 ? 'text-error' : '');
+  } else {
+    s += stat('Build total', fmt(t.spent + t.committed), 'Spent + Committed');
+  }
+  $('#stats').innerHTML = s;
+  $('#formula').textContent = state.noBudget
+    ? 'No budget set: GearLog only reports totals, never warns.'
+    : `Available now = ${fmt(t.budget)} − ${fmt(t.spent)} − ${fmt(t.committed)} = ${fmt(t.available)}   ·   After plans = ${fmt(t.available)} − ${fmt(t.planned)} = ${fmt(t.afterPlans)}`;
+
+  // Alert
+  let alert = '';
+  if (!state.noBudget) {
+    if (t.available < 0) alert = `<div role="alert" class="alert alert-error py-2"><span><b>Over budget</b> by ${fmt(-t.available)} on money already spent or committed.</span></div>`;
+    else if (t.afterPlans < 0) alert = `<div role="alert" class="alert alert-warning py-2"><span>Your planned parts would put you <b>${fmt(-t.afterPlans)}</b> over budget if you buy them all.</span></div>`;
+    else if (t.budget > 0 && t.available / t.budget < 0.1) alert = `<div role="alert" class="alert alert-info py-2"><span>Less than 10% of the budget is left.</span></div>`;
+  }
+  $('#budgetAlert').innerHTML = alert;
+
+  // Parts table
+  const order = s => STATUSES.indexOf(s);
+  const rows = [...state.parts].sort((a, b) => order(a.status) - order(b.status) || a.id - b.id).map(p => {
+    const acts = TRANSITIONS[p.status].map(tr => {
+      const over = wouldExceed(p, tr.to);
+      const blocked = over !== null && ruleBlock.checked;
+      const cls = over !== null ? 'btn-outline btn-error' : 'btn-outline';
+      return `<button class="btn btn-xs ${cls}" ${blocked ? 'disabled' : ''} data-act="status" data-id="${p.id}" data-to="${tr.to}" title="${over !== null ? 'Would leave Available at ' + fmt(over) : ''}">${tr.label}</button>`;
+    }).join('');
+    const repl = p.status === 'Needs Replacement' && !state.parts.some(x => x.replaces === p.id)
+      ? `<button class="btn btn-xs btn-outline btn-secondary" data-act="replace" data-id="${p.id}">Plan replacement</button>` : '';
+    const linked = p.replaces ? `<div class="text-xs opacity-60">replaces #${p.replaces}</div>` : '';
+    return `<tr class="${p.status === 'Needs Replacement' ? 'bg-error/5' : ''}">
+      <td><div class="font-medium">${esc(p.name)}</div>${linked}</td>
+      <td><span class="badge badge-ghost badge-sm">${p.tag}</span></td>
+      <td><input type="number" min="0" step="0.01" value="${p.price}" class="input input-bordered input-xs w-28" data-act="price" data-id="${p.id}" /></td>
+      <td><span class="badge ${BADGE[p.status]} badge-sm whitespace-nowrap">${p.status}</span></td>
+      <td><div class="flex flex-wrap gap-1">${acts}${repl}<button class="btn btn-xs btn-ghost" data-act="del" data-id="${p.id}" title="Delete">✕</button></div></td>
+    </tr>`;
+  }).join('');
+  $('#partsBody').innerHTML = rows || '<tr><td colspan="5" class="text-center opacity-60">No parts yet.</td></tr>';
+
+  // Maintenance
+  $('#maintCard').classList.toggle('hidden', !$('#maintToggle').checked);
+  $('#maintTotal').textContent = fmt(t.maint);
+  $('#maintBody').innerHTML = [...state.maint].sort((a, b) => b.date.localeCompare(a.date)).map(m =>
+    `<tr><td class="whitespace-nowrap">${m.date}</td><td>${esc(m.name)}</td><td class="text-right">${fmt(m.cost)}</td>
+     <td class="text-right"><button class="btn btn-xs btn-ghost" data-act="mdel" data-id="${m.id}">✕</button></td></tr>`).join('')
+    || '<tr><td colspan="4" class="text-center opacity-60">No logs.</td></tr>';
+  $('#combined').innerHTML = `Total vehicle spend (informational) = Build spent ${fmt(t.spent)} + Maintenance ${fmt(t.maint)} = <b>${fmt(t.spent + t.maint)}</b>. Maintenance never changes the Build Budget numbers above.`;
+
+  // Transitions list
+  $('#transitionList').innerHTML = Object.entries(TRANSITIONS).map(([from, tos]) =>
+    `<li><span class="badge ${BADGE[from]} badge-sm">${from}</span> → ${tos.map(x => `<span class="badge ${BADGE[x.to]} badge-sm badge-outline">${x.to}</span>`).join(' ')}</li>`).join('')
+    + '<li class="text-xs opacity-60 pt-1">Needs Replacement also offers “Plan replacement”, which creates a linked Planned part.</li>';
+
+  // Log
+  $('#log').innerHTML = state.log.map(e => {
+    let d = '';
+    if (e.d && !state.noBudget && e.d.before.available !== null) {
+      const da = e.d.after.available - e.d.before.available, dp = e.d.after.afterPlans - e.d.before.afterPlans;
+      d = `<div class="text-xs font-mono opacity-80">Available ${fmt(e.d.before.available)} → <b class="${e.d.after.available < 0 ? 'text-error' : ''}">${fmt(e.d.after.available)}</b> (${fmtD(da)})<br>After plans ${fmt(e.d.before.afterPlans)} → <b class="${e.d.after.afterPlans < 0 ? 'text-error' : ''}">${fmt(e.d.after.afterPlans)}</b> (${fmtD(dp)})</div>`;
+    }
+    return `<li class="border-l-2 border-base-300 pl-2"><div class="text-xs opacity-50">${e.t}</div><div>${esc(e.text)}</div>${d}</li>`;
+  }).join('') || '<li class="opacity-60">No changes yet.</li>';
+}
+
+// ---------- Events ----------
+const ruleNR = $('#ruleNR'), ruleBlock = $('#ruleBlock');
+
+$('#addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  addPart(f.get('name').trim(), f.get('price'), f.get('tag'));
+  e.target.reset();
+});
+$('#maintForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  act(`Maintenance log “${f.get('name')}” (${fmt(+f.get('cost'))}) added`, () =>
+    state.maint.push({ id: nextId++, name: f.get('name').trim(), date: f.get('date'), cost: +f.get('cost') }));
+  e.target.reset();
+});
+document.body.addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]');
+  if (!b) return;
+  const id = +b.dataset.id;
+  if (b.dataset.act === 'status') changeStatus(id, b.dataset.to);
+  if (b.dataset.act === 'del') deletePart(id);
+  if (b.dataset.act === 'replace') planReplacement(id);
+  if (b.dataset.act === 'mdel') {
+    const m = state.maint.find(x => x.id === id);
+    act(`Maintenance log “${m.name}” deleted`, () => { state.maint = state.maint.filter(x => x.id !== id); });
+  }
+});
+document.body.addEventListener('change', e => {
+  if (e.target.dataset.act === 'price') editPrice(+e.target.dataset.id, e.target.value);
+});
+$('#budgetInput').addEventListener('change', e => {
+  const v = Math.max(0, +e.target.value || 0);
+  act(`Budget changed: ${fmt(state.budget)} → ${fmt(v)}`, () => { state.budget = v; });
+});
+$('#noBudget').addEventListener('change', e => {
+  state.noBudget = e.target.checked;
+  logEvent(state.noBudget ? 'Budget removed (vehicle has no build budget).' : 'Budget re-enabled.', null);
+  render();
+});
+$('#maintToggle').addEventListener('change', render);
+ruleNR.addEventListener('change', () => { logEvent(`Rule: Needs Replacement ${ruleNR.checked ? 'counts' : 'does not count'} as spent.`, null); render(); });
+ruleBlock.addEventListener('change', () => { logEvent(`Rule: over-budget transitions are ${ruleBlock.checked ? 'blocked' : 'warned only'}.`, null); render(); });
+$('#overOk').addEventListener('click', () => { $('#overModal').close(); pendingAction && pendingAction(); pendingAction = null; });
+$('#overCancel').addEventListener('click', () => { $('#overModal').close(); pendingAction = null; });
+$('#clearLog').addEventListener('click', () => { state.log = []; render(); });
+$('#btnScenario').addEventListener('click', () => { seedScenario(); render(); });
+$('#btnReset').addEventListener('click', () => { seedDefault(); render(); });
+$('#themeToggle').addEventListener('change', e => document.documentElement.dataset.theme = e.target.checked ? 'dark' : 'light');
+
+seedDefault();
+render();
+</script>
+</body>
+</html>
