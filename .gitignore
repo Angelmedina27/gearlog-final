@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# GearLog
+.django_tailwind_cli/
+assets/css/tailwind.css
+media/

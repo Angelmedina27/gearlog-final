@@ -1,0 +1,16 @@
+{% if form.non_field_errors %}
+  <div role="alert" class="alert alert-error">
+    {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+  </div>
+{% endif %}
+{% for field in form %}
+  <fieldset class="fieldset">
+    <label class="fieldset-legend" for="{{ field.id_for_label }}">{{ field.label }}</label>
+    <input type="{{ field.field.widget.input_type }}" name="{{ field.html_name }}" id="{{ field.id_for_label }}"
+           value="{% if field.value and field.field.widget.input_type != 'password' %}{{ field.value }}{% endif %}"
+           class="input w-full{% if field.errors %} input-error{% endif %}"
+           {% if field.field.required %}required{% endif %} autocomplete="{% if field.field.widget.input_type == 'password' %}{% if 'password1' in field.html_name or 'password2' in field.html_name %}new-password{% else %}current-password{% endif %}{% else %}username{% endif %}">
+    {% for error in field.errors %}<p class="label text-error">{{ error }}</p>{% endfor %}
+    {% if field.help_text %}<div class="label whitespace-normal text-xs">{{ field.help_text|safe }}</div>{% endif %}
+  </fieldset>
+{% endfor %}

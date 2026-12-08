@@ -28,6 +28,49 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-08 — CLAUDE.md and Phase 1 (project setup and accounts)
+
+### Prompts
+1. Create the initial CLAUDE.md for this project. Keep it to about 20-30 lines. Include only: (1) a one-line project description, (2) the approved technology stack and package manager, (3) durable, project-wide architecture decisions already established in the PRD, (4) short pointers to the PRD, plan, and prototypes instead of repeating their details. Do not add commands yet because the project tooling has not been installed or verified. Do not predict project structure, paths, template conventions, URL conventions, or testing commands that do not exist yet. Do not copy business requirements, user stories, implementation phases, rejected alternatives, or detailed feature rules into CLAUDE.md. Do not invent new architectural conventions.
+2. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 1`
+3. Yes I approve
+4. Approved. Make Test 1 pass and proceed to Test 2.
+5. Approved. Make Test 2 pass and proceed to Test 3.
+6. Option 1. Keep it as a regression test and finish the rest of Phase 1.
+7. It passed, please update CLAUDE.md incrementally to add our now-verified Phase 1 commands and verified project layout (config/, accounts/, garage/, api/, templates/, assets/js/), and log this session to PROMPTS.md.
+
+### Summary
+- **Outcome:** `CLAUDE.md` was created (stack, PRD architecture
+  decisions, pointers), then extended after browser verification with
+  the Phase 1 commands and the real project layout. Phase 1 was built
+  with uv on Python 3.14 and Django 6.1: the `config` project, the
+  `accounts`, `garage` and `api` apps, a custom `User` in the first
+  migration, username/password registration (logs in and redirects to
+  `/vehicles/`), login with `next`, POST-only logout, a login-required
+  placeholder garage page with `/` redirecting to it, a base layout
+  whose navbar changes with login state, Tailwind + DaisyUI built by
+  django-tailwind-cli, HTMX 2.0.4 vendored in `assets/js/`, and Ruff and
+  pytest settings in `pyproject.toml`. TDD covered registration and the
+  anonymous redirect; 9 tests pass, Ruff is clean, `manage.py check`
+  and `makemigrations --check` pass, and the user confirmed the
+  browser checks. Nothing has been committed yet.
+- **Deviations:** The user approved all three proposed TDD behaviors.
+  Test 3 (logout only on POST) passed on its first run because Django's
+  built-in `LogoutView` already rejects GET; the agent declined to fake
+  a RED and the user chose to keep it as a regression test (option 1).
+- **Sideways:** During scaffolding the agent added `@login_required` to
+  the garage view before Test 2 existed, which would have made Test 2
+  pass without a RED; it removed the decorator to get a real failure
+  and then restored it. Test 1's first run failed on a missing
+  `success_url` rather than an assertion, so that was fixed first.
+  `django-tailwind-cli` warned that daisyUI via tailwind-cli-extra is
+  deprecated, so plugin mode is used instead. `manage.py tailwind
+  config` crashed on the Windows console's cp1252 encoding (emoji in
+  its output); setting `PYTHONIOENCODING=utf-8` works around it. The
+  first `ruff format` + `ruff check --fix` pass left two files needing
+  another format run. The Tailwind CSS was first built before the
+  templates existed and had to be rebuilt.
+
 ## 2026-12-08 — PRD and 12-phase implementation plan for GearLog
 
 ### Prompts
