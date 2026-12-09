@@ -28,6 +28,86 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Phase 8 (Routine maintenance)
+
+### Prompts
+1. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 8`
+2. Yes I approve
+3. Approved make it pass
+4. Yes move onto behavior 2
+5. Yes I approve
+6. Yes go ahead
+7. It passed, Write this session log to PROMPTS.md according to its instruction.
+
+### Summary
+- **Outcome:** Added routine maintenance logs, kept separate from the
+  build budget:
+  - **Model.** `MaintenanceLog` has a vehicle FK (cascade,
+    `related_name="maintenance_logs"`), service, date (defaults to
+    today), required mileage, a non-negative Decimal cost, tags (M2M),
+    notes and timestamps. It's ordered newest first. It was added in
+    migration `0005_maintenancelog` and registered in the admin.
+  - **Views.** Create, edit and delete views at
+    `/vehicles/<pk>/maintenance/new/`, `/maintenance/<pk>/edit/` and
+    `/maintenance/<pk>/delete/` are owner-scoped through `_get_log()`,
+    so anyone else's log or vehicle is a 404. Delete needs a
+    confirmation page. Each view redirects back to the vehicle page
+    with `?maintenance=1#maintenance`, so the section stays open. The
+    form reuses `partials/part_form_fields.html`.
+  - **Totals.** `maintenance_total(vehicle)` in `garage/budget.py`
+    sums the costs. "Total vehicle spend" = the shared Spent figure +
+    maintenance. Neither touches `budget_for()`.
+  - **Vehicle page.** A "Show routine maintenance" header toggle shows
+    a dashed card labelled "not in build budget". It has the
+    maintenance total, a newest-first table (date, service + notes,
+    tags, mileage, cost, Edit/Delete), the "Total vehicle spend" line
+    and a collapsible "Log maintenance" form. The toggle uses a CSS
+    `:has()` rule, so it works without JS. `?maintenance=1` opens it
+    on load, and the toggle updates the URL.
+  - **Live total.** The maintenance card sits outside
+    `#build-section`, so part actions don't wipe a half-typed log
+    form. Every HTMX build-section response now goes through
+    `_render_build_section()`, which adds the "Total vehicle spend"
+    line as an out-of-band swap so it follows Spent.
+
+  TDD covered two behaviors:
+  - adding, editing and deleting logs never changes any of the six
+    budget figures
+  - the vehicle page shows the right maintenance total and total
+    vehicle spend
+
+  Six normal tests followed: cross-user 404s, delete confirmation,
+  negative cost and mileage rejected, the toggle default, newest-first
+  order, and the out-of-band update after a status change. The suite
+  has 107 passing tests. Ruff, `manage.py check`,
+  `makemigrations --check` and the Tailwind build are clean; the
+  compiled CSS was checked to contain the `:has()` toggle rule. The
+  user checked the phase manually in the browser and it passed.
+- **Deviations:** None. The agent proposed two TDD behaviors, not
+  three. It said cross-user 404s and the confirmation delete reuse the
+  tested parts pattern, and the toggle is UI. Both behaviors and both
+  RED tests were approved without changes. The agent made these
+  choices itself and said so:
+  - mileage is required
+  - the maintenance card is outside the build section, with an
+    out-of-band swap for the total line
+  - the toggle is CSS-only, with a `?maintenance=1` URL parameter
+- **Sideways:**
+  - **Wrong first RED.** Behavior 1's first RED run failed with
+    `DoesNotExist` instead of an assertion. A count assertion ("the log
+    was saved") was added before the `.get()`, without changing what
+    the test checks. Before that, the edit and delete stubs had been
+    changed from `raise NotImplementedError` to plain redirects, so the
+    test could fail on an assertion.
+  - **Card position.** The maintenance card was first placed between
+    the build section and "Add a part". It was moved below "Add a part"
+    to match the prototype's order.
+  - **Test rename.** A test named for "missing fields" only checked
+    negative values, so it was renamed
+    `test_negative_cost_and_mileage_are_rejected`.
+  - **Ruff reformat.** Ruff reformatted two files during the final
+    check.
+
 ## 2026-12-09 — Phase 7 (Create replacement)
 
 ### Prompts

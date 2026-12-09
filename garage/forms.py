@@ -2,7 +2,7 @@ import re
 
 from django import forms
 
-from .models import Part, Vehicle
+from .models import MaintenanceLog, Part, Vehicle
 
 # 17 characters: digits and capital letters except I, O and Q.
 VIN_PATTERN = re.compile(r"[A-HJ-NPR-Z0-9]{17}")
@@ -55,6 +55,22 @@ class PartForm(forms.ModelForm):
             "name": forms.TextInput(attrs={"class": "input w-full"}),
             "price": forms.NumberInput(attrs={"class": "input w-full", "step": "0.01", "min": "0"}),
             "date": forms.DateInput(attrs={"class": "input w-full", "type": "date"}),
+            "tags": forms.CheckboxSelectMultiple,
+            "notes": forms.Textarea(attrs={"class": "textarea w-full", "rows": 2}),
+        }
+
+
+class MaintenanceLogForm(forms.ModelForm):
+    """Add/edit a routine maintenance log."""
+
+    class Meta:
+        model = MaintenanceLog
+        fields = ["service", "date", "mileage", "cost", "tags", "notes"]
+        widgets = {
+            "service": forms.TextInput(attrs={"class": "input w-full"}),
+            "date": forms.DateInput(attrs={"class": "input w-full", "type": "date"}),
+            "mileage": forms.NumberInput(attrs={"class": "input w-full", "min": "0"}),
+            "cost": forms.NumberInput(attrs={"class": "input w-full", "step": "0.01", "min": "0"}),
             "tags": forms.CheckboxSelectMultiple,
             "notes": forms.Textarea(attrs={"class": "textarea w-full", "rows": 2}),
         }

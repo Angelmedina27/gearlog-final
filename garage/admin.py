@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Part, Tag, Vehicle
+from .models import MaintenanceLog, Part, Tag, Vehicle
 
 
 @admin.register(Vehicle)
@@ -21,4 +21,12 @@ class PartAdmin(admin.ModelAdmin):
     list_display = ("name", "vehicle", "status", "price", "date")
     list_filter = ("status", "tags")
     search_fields = ("name", "notes", "vehicle__vin", "vehicle__make", "vehicle__model")
+    filter_horizontal = ("tags",)
+
+
+@admin.register(MaintenanceLog)
+class MaintenanceLogAdmin(admin.ModelAdmin):
+    list_display = ("service", "vehicle", "date", "mileage", "cost")
+    list_filter = ("tags",)
+    search_fields = ("service", "notes", "vehicle__vin", "vehicle__make", "vehicle__model")
     filter_horizontal = ("tags",)

@@ -187,3 +187,27 @@ class Part(models.Model):
         )
         replacement.tags.set(self.tags.all())
         return replacement
+
+
+class MaintenanceLog(models.Model):
+    """A routine service record. Its cost never touches the build budget."""
+
+    vehicle = models.ForeignKey(Vehicle, on_delete=models.CASCADE, related_name="maintenance_logs")
+    service = models.CharField(max_length=120, help_text="e.g. Oil change, brake fluid flush.")
+    date = models.DateField(default=timezone.localdate)
+    mileage = models.PositiveIntegerField(help_text="Odometer reading at the time of service.")
+    cost = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0"), message="Cost cannot be negative.")],
+    )
+    tags = models.ManyToManyField(Tag, blank=True, related_name="maintenance_logs")
+    notes = models.TextField(blank=True, help_text="Shop, parts used, anything useful.")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-date", "-created_at", "-pk"]
+
+    def __str__(self):
+        return f"{self.service} ({self.date})"

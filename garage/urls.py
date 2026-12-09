@@ -20,4 +20,7 @@ urlpatterns = [
     path("parts/<int:pk>/price/", views.part_price, name="part_price"),
     path("parts/<int:pk>/status/", views.part_status, name="part_status"),
     path("parts/<int:pk>/replacement/", views.part_replacement, name="part_replacement"),
+    path("vehicles/<int:pk>/maintenance/new/", views.maintenance_create, name="maintenance_create"),
+    path("maintenance/<int:pk>/edit/", views.maintenance_edit, name="maintenance_edit"),
+    path("maintenance/<int:pk>/delete/", views.maintenance_delete, name="maintenance_delete"),
 ]

@@ -1,0 +1,6 @@
+{% load budget_tags %}
+{# Informational only. Needs `budget`, `maintenance_total` and `total_vehicle_spend`. #}
+<div id="total-vehicle-spend" class="text-sm bg-base-200 rounded-box p-3"{% if swap_oob %} hx-swap-oob="true"{% endif %}>
+  Total vehicle spend (informational) = Build spent {{ budget.spent|dollars }} + Maintenance {{ maintenance_total|dollars }}
+  = <strong>{{ total_vehicle_spend|dollars }}</strong>. Maintenance never changes the Build Budget numbers above.
+</div>

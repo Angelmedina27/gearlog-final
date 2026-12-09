@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{% if log %}Edit {{ log.service }}{% else %}Log maintenance{% endif %}{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow max-w-2xl mx-auto">
+  <div class="card-body">
+    <h1 class="card-title text-2xl">{% if log %}Edit {{ log.service }}{% else %}Log maintenance{% endif %}</h1>
+    <p class="text-sm opacity-70">{{ vehicle.display_name }} · routine maintenance is not in the build budget</p>
+    <form method="post" action="{% if log %}{% url 'garage:maintenance_edit' log.pk %}{% else %}{% url 'garage:maintenance_create' vehicle.pk %}{% endif %}" novalidate>
+      {% csrf_token %}
+      {% include "partials/part_form_fields.html" %}
+      <div class="flex gap-2 mt-4">
+        <button type="submit" class="btn btn-secondary">{% if log %}Save changes{% else %}Add log{% endif %}</button>
+        <a href="{% url 'garage:vehicle_detail' vehicle.pk %}?maintenance=1#maintenance" class="btn btn-ghost">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -149,3 +149,8 @@ def budget_for(vehicle):
         committed=total(S.ORDERED),
         planned=total(S.PLANNED),
     )
+
+
+def maintenance_total(vehicle):
+    """Sum of the vehicle's maintenance costs. Informational only: never part of the budget."""
+    return vehicle.maintenance_logs.aggregate(total=Sum("cost"))["total"] or ZERO

@@ -2,11 +2,19 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from .budget import budget_for
-from .forms import VIN_PATTERN, PartForm, PartPriceForm, VehicleBudgetForm, VehicleForm
-from .models import Part, Vehicle
+from .budget import budget_for, maintenance_total
+from .forms import (
+    VIN_PATTERN,
+    MaintenanceLogForm,
+    PartForm,
+    PartPriceForm,
+    VehicleBudgetForm,
+    VehicleForm,
+)
+from .models import MaintenanceLog, Part, Vehicle
 from .vin import MANUAL_HINT, VinDecodeResult, decode_vin
 
 
@@ -67,9 +75,13 @@ def _build_context(vehicle, budget_form=None, no_budget_checked=None, **extra):
     """Context for partials/build_section.html: the budget panel and parts table together."""
     if no_budget_checked is None:
         no_budget_checked = vehicle.budget is None
+    budget = budget_for(vehicle)
+    maintenance = maintenance_total(vehicle)
     return {
         "vehicle": vehicle,
-        "budget": budget_for(vehicle),
+        "budget": budget,
+        "maintenance_total": maintenance,
+        "total_vehicle_spend": budget.spent + maintenance,
         "budget_form": budget_form or VehicleBudgetForm(instance=vehicle),
         "no_budget_checked": no_budget_checked,
         "parts": vehicle.parts.in_status_order()
@@ -82,8 +94,20 @@ def _build_context(vehicle, budget_form=None, no_budget_checked=None, **extra):
 @login_required
 def vehicle_detail(request, pk):
     vehicle = _get_vehicle(request, pk)
-    context = _build_context(vehicle, part_form=PartForm())
+    context = _build_context(
+        vehicle,
+        part_form=PartForm(),
+        maintenance_logs=vehicle.maintenance_logs.prefetch_related("tags"),
+        maintenance_form=MaintenanceLogForm(),
+        show_maintenance=request.GET.get("maintenance") == "1",
+    )
     return render(request, "garage/vehicle_detail.html", context)
+
+
+def _render_build_section(request, context):
+    """HTMX response: the budget panel and parts table, plus the out-of-band
+    "Total vehicle spend" line (it depends on Build spent, but lives in the maintenance card)."""
+    return render(request, "partials/build_section.html", {**context, "swap_oob": True})
 
 
 @login_required
@@ -105,7 +129,7 @@ def vehicle_budget(request, pk):
     # Unticking "No budget" with the field still empty leaves it unticked, ready for a value.
     no_budget_checked = vehicle.budget is None and "no_budget" in request.POST
     context = _build_context(vehicle, form, no_budget_checked=no_budget_checked)
-    return render(request, "partials/build_section.html", context)
+    return _render_build_section(request, context)
 
 
 @login_required
@@ -200,7 +224,7 @@ def part_price(request, pk):
             messages.error(request, f"{part.name}: {price_error}")
         return redirect("garage:vehicle_detail", pk=part.vehicle_id)
     context = _build_context(part.vehicle, price_error=price_error, error_part_id=part.pk)
-    return render(request, "partials/build_section.html", context)
+    return _render_build_section(request, context)
 
 
 @login_required
@@ -225,7 +249,7 @@ def part_status(request, pk):
             messages.success(request, f"{part.name} is now {part.get_status_display()}.")
         return redirect("garage:vehicle_detail", pk=part.vehicle_id)
     context = _build_context(part.vehicle, status_error=status_error, error_part_id=part.pk)
-    return render(request, "partials/build_section.html", context)
+    return _render_build_section(request, context)
 
 
 @login_required
@@ -252,4 +276,61 @@ def part_replacement(request, pk):
     context = _build_context(
         part.vehicle, replacement_error=replacement_error, error_part_id=part.pk
     )
-    return render(request, "partials/build_section.html", context)
+    return _render_build_section(request, context)
+
+
+# --- Routine maintenance (never part of the build budget) ---
+
+
+def _get_log(request, pk):
+    """Look up a maintenance log on one of the user's vehicles; anyone else's is a 404."""
+    return get_object_or_404(MaintenanceLog, pk=pk, vehicle__owner=request.user)
+
+
+def _maintenance_redirect(vehicle_pk):
+    """Back to the vehicle page with the maintenance section open."""
+    url = reverse("garage:vehicle_detail", args=[vehicle_pk])
+    return redirect(f"{url}?maintenance=1#maintenance")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def maintenance_create(request, pk):
+    vehicle = _get_vehicle(request, pk)
+    form = MaintenanceLogForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        log = form.save(commit=False)
+        log.vehicle = vehicle
+        log.save()
+        form.save_m2m()
+        messages.success(request, f"Logged {log.service}.")
+        return _maintenance_redirect(vehicle.pk)
+    return render(
+        request, "garage/maintenance_form.html", {"form": form, "vehicle": vehicle, "log": None}
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def maintenance_edit(request, pk):
+    log = _get_log(request, pk)
+    form = MaintenanceLogForm(request.POST or None, instance=log)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, f"Saved changes to {log.service}.")
+        return _maintenance_redirect(log.vehicle_id)
+    return render(
+        request, "garage/maintenance_form.html", {"form": form, "vehicle": log.vehicle, "log": log}
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def maintenance_delete(request, pk):
+    log = _get_log(request, pk)
+    if request.method == "POST":
+        service, vehicle_pk = log.service, log.vehicle_id
+        log.delete()
+        messages.success(request, f"Deleted {service}.")
+        return _maintenance_redirect(vehicle_pk)
+    return render(request, "garage/maintenance_confirm_delete.html", {"log": log})
