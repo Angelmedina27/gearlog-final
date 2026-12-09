@@ -66,3 +66,20 @@ class PartPriceForm(forms.ModelForm):
     class Meta:
         model = Part
         fields = ["price"]
+
+
+class VehicleBudgetForm(forms.ModelForm):
+    """The budget field on the Build Budget card. "No budget" (or an empty field) clears it."""
+
+    no_budget = forms.BooleanField(required=False)
+
+    class Meta:
+        model = Vehicle
+        fields = ["budget"]
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("no_budget"):
+            cleaned["budget"] = None
+            self.errors.pop("budget", None)
+        return cleaned

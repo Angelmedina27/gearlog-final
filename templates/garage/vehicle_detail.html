@@ -17,7 +17,6 @@
       <div><dt class="opacity-60">Year</dt><dd>{{ vehicle.year }}</dd></div>
       <div><dt class="opacity-60">Make</dt><dd>{{ vehicle.make }}</dd></div>
       <div><dt class="opacity-60">Model</dt><dd>{{ vehicle.model }}</dd></div>
-      <div><dt class="opacity-60">Build budget</dt><dd>{% if vehicle.budget is not None %}${{ vehicle.budget }}{% else %}No budget{% endif %}</dd></div>
       {% if vehicle.engine_displacement_l %}<div><dt class="opacity-60">Displacement</dt><dd>{{ vehicle.engine_displacement_l }} L</dd></div>{% endif %}
       {% if vehicle.engine_cylinders %}<div><dt class="opacity-60">Cylinders</dt><dd>{{ vehicle.engine_cylinders }}</dd></div>{% endif %}
       {% if vehicle.engine_model %}<div><dt class="opacity-60">Engine model</dt><dd>{{ vehicle.engine_model }}</dd></div>{% endif %}
@@ -25,24 +24,11 @@
   </div>
 </div>
 
+{% include "partials/build_section.html" %}
+
 <div class="card bg-base-100 shadow mt-4">
   <div class="card-body">
-    <h2 class="card-title">Aftermarket parts</h2>
-    {% if parts %}
-      <div class="overflow-x-auto">
-        <table class="table table-sm">
-          <thead><tr><th>Part</th><th>Tags</th><th>Price</th><th>Status</th><th>Change status</th><th></th></tr></thead>
-          <tbody>
-            {% for part in parts %}{% include "partials/part_row.html" %}{% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% else %}
-      <p class="opacity-70">No parts yet. Add the first one below &mdash; it starts on your Planned wishlist.</p>
-    {% endif %}
-
-    <div class="divider my-2"></div>
-    <h3 class="font-semibold">Add a part</h3>
+    <h2 class="card-title">Add a part</h2>
     <p class="text-sm opacity-70">New parts start as Planned.</p>
     <form method="post" action="{% url 'garage:part_create' vehicle.pk %}" novalidate>
       {% csrf_token %}

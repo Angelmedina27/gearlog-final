@@ -4,7 +4,8 @@ from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
-from .forms import VIN_PATTERN, PartForm, PartPriceForm, VehicleForm
+from .budget import budget_for
+from .forms import VIN_PATTERN, PartForm, PartPriceForm, VehicleBudgetForm, VehicleForm
 from .models import Part, Vehicle
 from .vin import MANUAL_HINT, VinDecodeResult, decode_vin
 
@@ -62,15 +63,47 @@ def vehicle_decode_vin(request):
     )
 
 
+def _build_context(vehicle, budget_form=None, no_budget_checked=None, **extra):
+    """Context for partials/build_section.html: the budget panel and parts table together."""
+    if no_budget_checked is None:
+        no_budget_checked = vehicle.budget is None
+    return {
+        "vehicle": vehicle,
+        "budget": budget_for(vehicle),
+        "budget_form": budget_form or VehicleBudgetForm(instance=vehicle),
+        "no_budget_checked": no_budget_checked,
+        "parts": vehicle.parts.in_status_order().prefetch_related("tags"),
+        **extra,
+    }
+
+
 @login_required
 def vehicle_detail(request, pk):
     vehicle = _get_vehicle(request, pk)
-    parts = vehicle.parts.in_status_order().prefetch_related("tags")
-    return render(
-        request,
-        "garage/vehicle_detail.html",
-        {"vehicle": vehicle, "parts": parts, "part_form": PartForm()},
-    )
+    context = _build_context(vehicle, part_form=PartForm())
+    return render(request, "garage/vehicle_detail.html", context)
+
+
+@login_required
+@require_http_methods(["POST"])
+def vehicle_budget(request, pk):
+    """Set or clear the build budget; HTMX gets the re-rendered budget panel and parts table."""
+    vehicle = _get_vehicle(request, pk)
+    form = VehicleBudgetForm(request.POST, instance=vehicle)
+    if form.is_valid():
+        form.save()
+        form = None
+    else:
+        vehicle = _get_vehicle(request, pk)  # validation may have touched the in-memory budget
+
+    if not request.headers.get("HX-Request"):
+        if form is not None:
+            messages.error(request, f"Budget: {form.errors['budget'][0]}")
+        return redirect("garage:vehicle_detail", pk=vehicle.pk)
+    # Unticking "No budget" with the field still empty leaves it unticked, ready for a value.
+    no_budget_checked = vehicle.budget is None and "no_budget" in request.POST
+    context = _build_context(vehicle, form, no_budget_checked=no_budget_checked)
+    return render(request, "partials/build_section.html", context)
 
 
 @login_required
@@ -149,7 +182,7 @@ def part_delete(request, pk):
 @login_required
 @require_http_methods(["POST"])
 def part_price(request, pk):
-    """HTMX: save an inline price edit and return the re-rendered part row."""
+    """HTMX: save an inline price edit; return the re-rendered budget panel and parts table."""
     part = _get_part(request, pk)
     form = PartPriceForm(request.POST, instance=part)
     price_error = None
@@ -164,13 +197,14 @@ def part_price(request, pk):
         if price_error:
             messages.error(request, f"{part.name}: {price_error}")
         return redirect("garage:vehicle_detail", pk=part.vehicle_id)
-    return render(request, "partials/part_row.html", {"part": part, "price_error": price_error})
+    context = _build_context(part.vehicle, price_error=price_error, error_part_id=part.pk)
+    return render(request, "partials/build_section.html", context)
 
 
 @login_required
 @require_http_methods(["POST"])
 def part_status(request, pk):
-    """HTMX: apply a status transition and return the re-rendered part row.
+    """HTMX: apply a status transition; return the re-rendered budget panel and parts table.
 
     Disallowed transitions (e.g. from a stale page) are rejected by change_status() and
     reported on the row; the part is left unchanged.
@@ -188,4 +222,5 @@ def part_status(request, pk):
         else:
             messages.success(request, f"{part.name} is now {part.get_status_display()}.")
         return redirect("garage:vehicle_detail", pk=part.vehicle_id)
-    return render(request, "partials/part_row.html", {"part": part, "status_error": status_error})
+    context = _build_context(part.vehicle, status_error=status_error, error_part_id=part.pk)
+    return render(request, "partials/build_section.html", context)

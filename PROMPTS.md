@@ -28,6 +28,102 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Phase 6 (Build budget panel)
+
+### Prompts
+1. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 6`
+2. Yes I approve those three
+3. Yes make it pass
+4. Yes move onto behavior 2
+5. Yes make it pass
+6. Yes move onto behavior 3
+7. Yes make it pass
+8. Yes go ahead
+9. It passed, Write this session log to PROMPTS.md according to its instructions.
+
+### Summary
+- **Outcome:** Added `garage/budget.py`, the one shared budget
+  calculation. `budget_for(vehicle)` sums part prices by status in one
+  query and returns a `BudgetSummary`:
+  - Spent = Installed + Needs Replacement
+  - Committed = Ordered
+  - Planned = Planned
+  - Available now = Budget − Spent − Committed
+  - After plans = Available now − Planned
+
+  Both Available figures are `None` when the vehicle has no budget.
+  Nothing is stored. The summary also provides:
+  - one `alert`, picked in priority order: error "Over budget by $X",
+    then warning "planned parts would put you $X over", then info
+    "less than 10% left" (strictly less), and never when there's no
+    budget
+  - `over_budget_after(part, target)` for status buttons
+  - `bar_segments`, which fill up to the budget and then add one red
+    overflow piece
+  - a plain-language `formula` line and a `money()` formatter
+    ($1,234.50 / −$100.00)
+
+  The vehicle page has a new Build Budget card (budget field plus "No
+  budget" checkbox, alert, stacked bar, six stat cards and the formula
+  line). The card and the parts table are one `#build-section`
+  fragment. Price edits, status changes and the new HTMX budget POST at
+  `/vehicles/<pk>/budget/` all return that fragment, so the numbers
+  always match. Row errors are tied to the part they belong to. Each
+  status button now posts by itself, so an Order or Install that would
+  push Available now below zero shows in red and carries
+  `hx-confirm` ("This goes over budget … Continue anyway?"). The server
+  never blocks it. Ordered → Installed, Resolve and Cancel order never
+  ask, because they use no new money. TDD covered three behaviors: the
+  $1,000 / $700 / $400 scenario through Planned, Ordered and Installed,
+  plus a price edit and Needs Replacement still counting as Spent;
+  alert priority and the no-budget case; and over-budget buttons
+  asking but never being blocked. Thirteen normal tests were added
+  afterwards (page figures and formula, no-budget page, HTMX re-render
+  on status and price changes, errors on the right row, setting and
+  clearing the budget, unticking "No budget", negative budget,
+  redirect without HTMX, owner/POST/login rules on the budget URL, bar
+  segments and no-budget buttons). The suite has 87 passing tests.
+  Ruff, `manage.py check`, `makemigrations --check` (no migration
+  needed) and the Tailwind build are clean. The user checked the phase
+  manually in the browser and it passed.
+- **Deviations:** None. All three proposed TDD behaviors and each RED
+  test were approved without changes. The agent made these choices
+  itself and said so when it made them:
+  - It added the `/vehicles/<pk>/budget/` URL, which isn't in the
+    plan's URL list, because the plan asks for a budget field with a
+    "No budget" option on the card.
+  - It used the browser's `confirm()` dialog (HTMX `hx-confirm`)
+    instead of the prototype's modal.
+  - It followed the prototype's rule that only moves using new money
+    ask for confirmation.
+  - It removed the "Build budget" item from the vehicle header, because
+    it sat outside the re-rendered area and would go stale.
+- **Sideways:**
+  - **Corrupted git files.** At the start of the session, git reported
+    "your current branch appears to be broken". `.git/refs/heads/main`,
+    `.git/refs/remotes/origin/main` and `.git/index` were zero-filled,
+    most likely by OneDrive sync, and the last line of the reflog was
+    blank. The agent didn't touch `.git`. It found that the "Complete
+    Phase 5" commit (`a972cdc`) is intact, and left the repair to the
+    user before committing.
+  - **Slow first test run.** The first test run took over two minutes
+    to start, so it was moved to the background. The test itself ran
+    in under eight seconds.
+  - **Wrong first RED.** The first RED run for behavior 3 failed with a
+    `NameError` (a missing `reverse` import) instead of an assertion.
+    The import was added without changing what the test checks.
+  - **Two tests already passing.** In behavior 2, the two "no alert"
+    cases and the no-budget test already passed against the stub. The
+    agent said so when asking for approval and kept them as guards.
+  - **"No budget" checkbox.** While building the budget form, the agent
+    found that re-rendering the checkbox from the saved budget would
+    tick "No budget" again as soon as the user unticked it. Typing a
+    budget would then clear it. Now unticking with an empty field
+    leaves the box unticked, and typing in the field unticks it.
+  - **Alert class.** The class was first built at runtime
+    (`alert-{{ level }}`), which Tailwind's scanner can miss. It was
+    changed to literal class names.
+
 ## 2026-12-08 — Phase 5 (Status changes)
 
 ### Prompts

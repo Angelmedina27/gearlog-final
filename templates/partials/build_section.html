@@ -1,0 +1,22 @@
+{# Budget panel + parts table, re-rendered together (HTMX) so their numbers always match. #}
+<div id="build-section">
+  {% include "partials/budget_panel.html" %}
+
+  <div class="card bg-base-100 shadow mt-4">
+    <div class="card-body">
+      <h2 class="card-title">Aftermarket parts</h2>
+      {% if parts %}
+        <div class="overflow-x-auto">
+          <table class="table table-sm">
+            <thead><tr><th>Part</th><th>Tags</th><th>Price</th><th>Status</th><th>Change status</th><th></th></tr></thead>
+            <tbody>
+              {% for part in parts %}{% include "partials/part_row.html" %}{% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="opacity-70">No parts yet. Add the first one below &mdash; it starts on your Planned wishlist.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>

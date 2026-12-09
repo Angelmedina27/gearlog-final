@@ -1,4 +1,5 @@
-{# One row of the parts table. Also the HTMX response for inline price edits and status changes. #}
+{% load budget_tags %}
+{# One row of the parts table. Needs `part` and `budget` (garage.budget.BudgetSummary). #}
 <tr id="part-{{ part.pk }}">
   <td>
     <div class="font-medium">{{ part.name }}</div>
@@ -12,30 +13,38 @@
   <td>
     <form method="post" action="{% url 'garage:part_price' part.pk %}"
           hx-post="{% url 'garage:part_price' part.pk %}"
-          hx-target="#part-{{ part.pk }}" hx-swap="outerHTML"
+          hx-target="#build-section" hx-swap="outerHTML"
           hx-trigger="change, submit" hx-sync="this:replace">
       {% csrf_token %}
-      <label class="input input-sm w-32{% if price_error %} input-error{% endif %}">
+      <label class="input input-sm w-32{% if price_error and part.pk == error_part_id %} input-error{% endif %}">
         <span class="opacity-60">$</span>
         <input type="number" name="price" value="{{ part.price }}" step="0.01" min="0"
                aria-label="Price of {{ part.name }}">
       </label>
-      {% if price_error %}<p class="text-error text-xs mt-1">{{ price_error }}</p>{% endif %}
+      {% if price_error and part.pk == error_part_id %}<p class="text-error text-xs mt-1">{{ price_error }}</p>{% endif %}
     </form>
   </td>
   <td>
     <span class="badge {{ part.badge_class }} badge-sm whitespace-nowrap">{{ part.get_status_display }}</span>
-    {% if status_error %}<p class="text-error text-xs mt-1" role="alert">{{ status_error }}</p>{% endif %}
+    {% if status_error and part.pk == error_part_id %}<p class="text-error text-xs mt-1" role="alert">{{ status_error }}</p>{% endif %}
   </td>
   <td>
-    {% if part.allowed_transitions %}
-      <form method="post" action="{% url 'garage:part_status' part.pk %}"
-            hx-post="{% url 'garage:part_status' part.pk %}"
-            hx-target="#part-{{ part.pk }}" hx-swap="outerHTML" hx-sync="this:drop"
-            class="flex flex-wrap gap-1">
+    {% status_actions part budget as actions %}
+    {% if actions %}
+      {# Plain form for no-JS; with HTMX each button posts itself so it can carry its own confirm. #}
+      <form method="post" action="{% url 'garage:part_status' part.pk %}" class="flex flex-wrap gap-1">
         {% csrf_token %}
-        {% for target, label in part.allowed_transitions %}
-          <button type="submit" name="status" value="{{ target }}" class="btn btn-xs btn-outline whitespace-nowrap">{{ label }}</button>
+        {% for action in actions %}
+          <button type="submit" name="status" value="{{ action.target }}"
+                  hx-post="{% url 'garage:part_status' part.pk %}"
+                  hx-target="#build-section" hx-swap="outerHTML" hx-sync="closest form:drop"
+                  {% if action.over_to is not None %}
+                  hx-confirm="This goes over budget: {{ action.label }} on {{ part.name }} leaves Available now at {{ action.over_to|dollars }}. Continue anyway?"
+                  title="Would leave Available now at {{ action.over_to|dollars }}"
+                  class="btn btn-xs btn-outline btn-error whitespace-nowrap"
+                  {% else %}
+                  class="btn btn-xs btn-outline whitespace-nowrap"
+                  {% endif %}>{{ action.label }}</button>
         {% endfor %}
       </form>
     {% endif %}
