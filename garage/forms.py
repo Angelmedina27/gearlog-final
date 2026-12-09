@@ -3,6 +3,10 @@ import re
 from django import forms
 
 from .models import MaintenanceLog, Part, Vehicle
+from .receipts import CONTENT_CHECKS
+
+# Hint for the browser's file picker; the server-side validator is what actually enforces it.
+RECEIPT_ACCEPT = ",".join(CONTENT_CHECKS)
 
 # 17 characters: digits and capital letters except I, O and Q.
 VIN_PATTERN = re.compile(r"[A-HJ-NPR-Z0-9]{17}")
@@ -45,27 +49,38 @@ class VehicleForm(forms.ModelForm):
         return vin
 
 
-class PartForm(forms.ModelForm):
+class ReceiptFormMixin:
+    @property
+    def current_receipt_name(self):
+        """File name of the receipt already stored (not a just-rejected upload), or ""."""
+        stored = self.initial.get("receipt")
+        return stored.name.rsplit("/", 1)[-1] if stored else ""
+
+
+class PartForm(ReceiptFormMixin, forms.ModelForm):
     """Add/edit a part's details. Status is deliberately not a field: new parts start Planned."""
 
     class Meta:
         model = Part
-        fields = ["name", "price", "date", "tags", "notes"]
+        fields = ["name", "price", "date", "tags", "notes", "receipt"]
         widgets = {
             "name": forms.TextInput(attrs={"class": "input w-full"}),
             "price": forms.NumberInput(attrs={"class": "input w-full", "step": "0.01", "min": "0"}),
             "date": forms.DateInput(attrs={"class": "input w-full", "type": "date"}),
             "tags": forms.CheckboxSelectMultiple,
             "notes": forms.Textarea(attrs={"class": "textarea w-full", "rows": 2}),
+            "receipt": forms.ClearableFileInput(
+                attrs={"class": "file-input w-full", "accept": RECEIPT_ACCEPT}
+            ),
         }
 
 
-class MaintenanceLogForm(forms.ModelForm):
+class MaintenanceLogForm(ReceiptFormMixin, forms.ModelForm):
     """Add/edit a routine maintenance log."""
 
     class Meta:
         model = MaintenanceLog
-        fields = ["service", "date", "mileage", "cost", "tags", "notes"]
+        fields = ["service", "date", "mileage", "cost", "tags", "notes", "receipt"]
         widgets = {
             "service": forms.TextInput(attrs={"class": "input w-full"}),
             "date": forms.DateInput(attrs={"class": "input w-full", "type": "date"}),
@@ -73,6 +88,9 @@ class MaintenanceLogForm(forms.ModelForm):
             "cost": forms.NumberInput(attrs={"class": "input w-full", "step": "0.01", "min": "0"}),
             "tags": forms.CheckboxSelectMultiple,
             "notes": forms.Textarea(attrs={"class": "textarea w-full", "rows": 2}),
+            "receipt": forms.ClearableFileInput(
+                attrs={"class": "file-input w-full", "accept": RECEIPT_ACCEPT}
+            ),
         }
 
 

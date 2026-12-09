@@ -28,6 +28,110 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Phase 9 (Receipts)
+
+### Prompts
+1. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 9`
+2. Yes I approve
+3. Go ahead and make it pass
+4. ❯ Yes, go on to behavior 2
+5. Yes make it pass
+6. Yes, go on to behavior 3
+7.  Yes make it pass
+8. Yes, go ahead and finish the rest of the phase
+9. It passed, Write this session log to PROMPTS.md according to its instruction.
+
+### Summary
+- **Outcome:** Added one optional receipt file per part and per
+  maintenance log:
+  - **Model.** A `receipt` `FileField` (blank allowed) was added to
+    `Part` and `MaintenanceLog` in migration `0006_receipts`. Files are
+    stored at `receipts/<model>/<random hex>/<original name>` under
+    `MEDIA_ROOT` (`media/`, already gitignored). There is deliberately
+    no `MEDIA_URL` route. A `ReceiptMixin` gives each model a
+    `receipt_url` (the protected view) and a `receipt_filename`.
+  - **Validation.** `garage/receipts.py` has `validate_receipt`. It
+    accepts .jpg/.jpeg/.png/.gif/.webp/.pdf, checks each file's opening
+    bytes against its extension, and caps the size at 5 MB. It skips
+    files that are already stored. No new dependency was needed (no
+    Pillow).
+  - **Serving.** `/parts/<pk>/receipt/` and `/maintenance/<pk>/receipt/`
+    are GET-only, login-required views. They look the record up through
+    the owner-scoped `_get_part`/`_get_log` and stream the file with
+    `FileResponse` and `X-Content-Type-Options: nosniff`. The file
+    opens in the browser by default, and `?download=1` downloads it. A
+    record with no receipt, a missing file, or another user's record
+    returns 404.
+  - **Cleanup.** `garage/signals.py` (connected in
+    `GarageConfig.ready()`) has a `post_delete` handler that removes the
+    file through `transaction.on_commit`. That covers cascaded vehicle
+    deletes, and a rolled-back delete keeps the file. A
+    `pre_save`/`post_save` pair deletes a replaced or cleared file after
+    a successful save. It ignores saves with `update_fields` that don't
+    include `receipt`, such as status changes. Empty random folders are
+    removed too.
+  - **UI.**
+    - The part and maintenance forms (the edit pages and the inline add
+      forms) are now multipart and have a DaisyUI file input. An
+      existing receipt shows as "Current: <name>" with a "Remove
+      receipt" checkbox. This is rendered by hand, because Django's
+      widget would link the file through a media URL.
+    - Part and maintenance rows show "📎 Receipt · Download"
+      (`partials/receipt_link.html`).
+    - The vehicle delete page lists the number of parts, logs and
+      receipt files. The part and log delete pages name the receipt
+      file.
+
+  TDD covered three behaviors:
+  - validation by extension, content and size (6 parametrized cases)
+  - owner-only serving: anonymous → login, owner → exact bytes as PDF,
+    no receipt → 404, stranger → 404 (for parts and logs)
+  - files removed only after a committed delete, including the vehicle
+    cascade, and kept on rollback
+
+  Normal tests followed for upload on create (linked only through the
+  protected URL), a rejected upload saving nothing, replace and clear
+  removing the old file (for parts and logs), a status change keeping
+  the receipt, deleting a single part or log, and the vehicle delete
+  counts. The suite has 123 passing tests. Ruff, the format check,
+  `manage.py check`, `makemigrations --check` and the Tailwind build
+  are clean. The agent created sample files (a valid PDF and PNG, a
+  fake PDF, a .txt and a 6 MB PDF) in the session scratchpad for the
+  manual check. The user checked the phase manually in the browser and
+  it passed.
+- **Deviations:** None. All three TDD behaviors and all three RED tests
+  were approved without changes. The agent made these choices itself
+  and said so:
+  - a 5 MB limit
+  - the allowed list JPG/PNG/GIF/WEBP/PDF
+  - a byte-signature check instead of adding Pillow
+  - inline viewing, with `?download=1` to download
+- **Sideways:**
+  - **Lost escapes.** The first attempt to write the validator through a
+    shell heredoc and Python lost the `\x..` byte escapes, which caused
+    a `SyntaxError`. The file was rewritten with the Write tool.
+  - **Wrong first RED (behavior 2).** The first RED run failed with an
+    `AttributeError`, because the stub returned an `HttpResponse`, which
+    has no `streaming_content`. The stub was changed to return an empty
+    `FileResponse`, so the test failed on an assertion.
+  - **Test repair (behavior 3).** The first run failed because
+    `delete()` sets the in-memory `pk` to `None`, even when the delete
+    is rolled back. As a mechanical repair, the test now saves
+    `vehicle_pk` up front. What it asserts didn't change.
+  - **Unused import.** Ruff flagged an unused import in a first draft of
+    `signals.py` that had a custom connect helper. It was replaced with
+    stacked `@receiver` decorators.
+  - **Real bug found by a new test.** After a rejected upload, the form
+    re-render crashed with `NoReverseMatch`. The unsaved instance held
+    the rejected file, so the template tried to link a "current"
+    receipt with no pk. Fixed: "Current receipt" now comes from the
+    form's stored initial value (`ReceiptFormMixin.current_receipt_name`),
+    and `receipt_url` depends only on the pk.
+  - **Admin link.** The Django admin's default file widget still shows a
+    link built from the storage path, and that link won't resolve
+    because there's no media route. This was left as is, since the
+    admin isn't part of the user-facing privacy rules.
+
 ## 2026-12-09 — Phase 8 (Routine maintenance)
 
 ### Prompts

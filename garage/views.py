@@ -1,6 +1,9 @@
+from pathlib import Path
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -153,7 +156,16 @@ def vehicle_delete(request, pk):
         vehicle.delete()
         messages.success(request, f"Deleted {name}.")
         return redirect("garage:vehicle_list")
-    return render(request, "garage/vehicle_confirm_delete.html", {"vehicle": vehicle})
+    parts = vehicle.parts.all()
+    logs = vehicle.maintenance_logs.all()
+    counts = {
+        "parts": parts.count(),
+        "logs": logs.count(),
+        "receipts": parts.exclude(receipt="").count() + logs.exclude(receipt="").count(),
+    }
+    return render(
+        request, "garage/vehicle_confirm_delete.html", {"vehicle": vehicle, "counts": counts}
+    )
 
 
 def _get_part(request, pk):
@@ -165,7 +177,7 @@ def _get_part(request, pk):
 @require_http_methods(["GET", "POST"])
 def part_create(request, pk):
     vehicle = _get_vehicle(request, pk)
-    form = PartForm(request.POST or None)
+    form = PartForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         part = form.save(commit=False)
         part.vehicle = vehicle
@@ -183,7 +195,7 @@ def part_create(request, pk):
 @require_http_methods(["GET", "POST"])
 def part_edit(request, pk):
     part = _get_part(request, pk)
-    form = PartForm(request.POST or None, instance=part)
+    form = PartForm(request.POST or None, request.FILES or None, instance=part)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, f"Saved changes to {part.name}.")
@@ -297,7 +309,7 @@ def _maintenance_redirect(vehicle_pk):
 @require_http_methods(["GET", "POST"])
 def maintenance_create(request, pk):
     vehicle = _get_vehicle(request, pk)
-    form = MaintenanceLogForm(request.POST or None)
+    form = MaintenanceLogForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         log = form.save(commit=False)
         log.vehicle = vehicle
@@ -314,7 +326,7 @@ def maintenance_create(request, pk):
 @require_http_methods(["GET", "POST"])
 def maintenance_edit(request, pk):
     log = _get_log(request, pk)
-    form = MaintenanceLogForm(request.POST or None, instance=log)
+    form = MaintenanceLogForm(request.POST or None, request.FILES or None, instance=log)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, f"Saved changes to {log.service}.")
@@ -334,3 +346,35 @@ def maintenance_delete(request, pk):
         messages.success(request, f"Deleted {service}.")
         return _maintenance_redirect(vehicle_pk)
     return render(request, "garage/maintenance_confirm_delete.html", {"log": log})
+
+
+# --- Receipts: served only through these ownership-checked views ---
+
+
+def _serve_receipt(request, record):
+    """Stream a record's receipt. No receipt (or a missing file) is a 404, like a stranger's."""
+    if not record.receipt:
+        raise Http404("No receipt.")
+    try:
+        file = record.receipt.open("rb")
+    except FileNotFoundError as exc:
+        raise Http404("No receipt.") from exc
+    response = FileResponse(
+        file,
+        as_attachment=request.GET.get("download") == "1",
+        filename=Path(record.receipt.name).name,
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@login_required
+@require_http_methods(["GET"])
+def part_receipt(request, pk):
+    return _serve_receipt(request, _get_part(request, pk))
+
+
+@login_required
+@require_http_methods(["GET"])
+def maintenance_receipt(request, pk):
+    return _serve_receipt(request, _get_log(request, pk))

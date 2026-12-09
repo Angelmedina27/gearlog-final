@@ -36,7 +36,7 @@
   <div class="card-body">
     <h2 class="card-title">Add a part</h2>
     <p class="text-sm opacity-70">New parts start as Planned.</p>
-    <form method="post" action="{% url 'garage:part_create' vehicle.pk %}" novalidate>
+    <form method="post" action="{% url 'garage:part_create' vehicle.pk %}" enctype="multipart/form-data" novalidate>
       {% csrf_token %}
       {% with form=part_form %}{% include "partials/part_form_fields.html" %}{% endwith %}
       <button type="submit" class="btn btn-primary mt-3">Add part</button>

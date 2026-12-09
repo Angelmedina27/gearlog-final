@@ -121,6 +121,10 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "assets"]
 
+# Uploaded receipts. There is deliberately no MEDIA_URL route: receipts are served only
+# through the ownership-checked receipt views.
+MEDIA_ROOT = BASE_DIR / "media"
+
 AUTH_USER_MODEL = "accounts.User"
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "garage:vehicle_list"

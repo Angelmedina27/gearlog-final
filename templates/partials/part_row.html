@@ -4,6 +4,7 @@
   <td>
     <div class="font-medium">{{ part.name }}</div>
     {% if part.notes %}<div class="text-xs opacity-60 whitespace-pre-line">{{ part.notes }}</div>{% endif %}
+    {% if part.receipt %}<div class="text-xs mt-1">{% include "partials/receipt_link.html" with record=part %}</div>{% endif %}
     {% if part.replaces %}<div class="text-xs mt-1"><a href="#part-{{ part.replaces.pk }}" class="link link-hover">&#8618; replaces #{{ part.replaces.pk }} {{ part.replaces.name }}</a></div>{% endif %}
   </td>
   <td>

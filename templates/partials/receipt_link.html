@@ -1,0 +1,6 @@
+{# View / download links for a record's receipt. Needs `record` (a Part or MaintenanceLog with a receipt). #}
+<span class="inline-flex items-center gap-1">
+  <a href="{{ record.receipt_url }}" target="_blank" rel="noopener" class="link link-hover" title="{{ record.receipt_filename }}">&#128206; Receipt</a>
+  <span class="opacity-40">&middot;</span>
+  <a href="{{ record.receipt_url }}?download=1" class="link link-hover">Download</a>
+</span>

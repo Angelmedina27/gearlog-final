@@ -5,7 +5,7 @@
   <div class="card-body">
     <h1 class="card-title text-2xl">{% if part %}Edit {{ part.name }}{% else %}Add a part{% endif %}</h1>
     <p class="text-sm opacity-70">{{ vehicle.display_name }}{% if not part %} · new parts start as Planned{% endif %}</p>
-    <form method="post" action="{% if part %}{% url 'garage:part_edit' part.pk %}{% else %}{% url 'garage:part_create' vehicle.pk %}{% endif %}" novalidate>
+    <form method="post" action="{% if part %}{% url 'garage:part_edit' part.pk %}{% else %}{% url 'garage:part_create' vehicle.pk %}{% endif %}" enctype="multipart/form-data" novalidate>
       {% csrf_token %}
       {% include "partials/part_form_fields.html" %}
       <div class="flex gap-2 mt-4">

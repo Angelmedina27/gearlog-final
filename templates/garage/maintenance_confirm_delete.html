@@ -5,7 +5,7 @@
 <div class="card bg-base-100 shadow max-w-lg mx-auto">
   <div class="card-body">
     <h1 class="card-title text-2xl">Delete {{ log.service }}?</h1>
-    <p>This permanently removes the <strong>{{ log.service }}</strong> log ({{ log.date }}, {{ log.cost|dollars }}) from {{ log.vehicle.display_name }}. This cannot be undone.</p>
+    <p>This permanently removes the <strong>{{ log.service }}</strong> log ({{ log.date }}, {{ log.cost|dollars }}) from {{ log.vehicle.display_name }}. {% if log.receipt %}Its receipt file ({{ log.receipt_filename }}) is deleted too. {% endif %}This cannot be undone.</p>
     <form method="post" class="flex gap-2 mt-4">
       {% csrf_token %}
       <button type="submit" class="btn btn-error">Yes, delete it</button>

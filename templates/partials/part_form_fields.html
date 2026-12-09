@@ -6,7 +6,7 @@
 {% endif %}
 <div class="grid gap-x-4 sm:grid-cols-3">
   {% for field in form %}
-    <fieldset class="fieldset{% if field.name == 'name' or field.name == 'notes' or field.name == 'tags' %} sm:col-span-3{% endif %}">
+    <fieldset class="fieldset{% if field.name == 'name' or field.name == 'notes' or field.name == 'tags' or field.name == 'receipt' %} sm:col-span-3{% endif %}">
       <label class="fieldset-legend" {% if field.name != 'tags' %}for="{{ field.id_for_label }}"{% endif %}>
         {{ field.label }}{% if not field.field.required %} <span class="font-normal opacity-60">(optional)</span>{% endif %}
       </label>
@@ -20,6 +20,20 @@
             </label>
           {% endfor %}
         </div>
+      {% elif field.name == 'receipt' %}
+        {# Custom render: Django's widget would link the file through a media URL, which we never serve. #}
+        {% if form.current_receipt_name %}
+          <div class="flex flex-wrap items-center gap-3 text-sm mb-1">
+            <span>Current: <a href="{{ form.instance.receipt_url }}" target="_blank" rel="noopener" class="link">{{ form.current_receipt_name }}</a></span>
+            <label class="label cursor-pointer gap-2 text-base-content">
+              <input type="checkbox" name="{{ field.html_name }}-clear" class="checkbox checkbox-sm"> Remove receipt
+            </label>
+          </div>
+        {% endif %}
+        <input type="file" name="{{ field.html_name }}" id="{{ field.id_for_label }}"
+               accept="{{ field.field.widget.attrs.accept }}"
+               class="file-input w-full{% if field.errors %} file-input-error{% endif %}">
+        {% if form.current_receipt_name %}<p class="label text-xs whitespace-normal">Choose a new file to replace the current one.</p>{% endif %}
       {% else %}
         {{ field }}
       {% endif %}

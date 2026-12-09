@@ -5,6 +5,12 @@
   <div class="card-body">
     <h1 class="card-title text-2xl">Delete {{ vehicle.display_name }}?</h1>
     <p>This permanently removes <strong>{{ vehicle.display_name }}</strong> (VIN <span class="font-mono">{{ vehicle.vin }}</span>) from your garage. This cannot be undone.</p>
+    <p>It also deletes:</p>
+    <ul class="list-disc ml-6">
+      <li>{{ counts.parts }} part{{ counts.parts|pluralize }}</li>
+      <li>{{ counts.logs }} maintenance log{{ counts.logs|pluralize }}</li>
+      <li>{{ counts.receipts }} receipt file{{ counts.receipts|pluralize }}</li>
+    </ul>
     <form method="post" class="flex gap-2 mt-4">
       {% csrf_token %}
       <button type="submit" class="btn btn-error">Yes, delete it</button>

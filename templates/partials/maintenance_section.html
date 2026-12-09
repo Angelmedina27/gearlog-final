@@ -22,6 +22,7 @@
                 <td>
                   <div class="font-medium">{{ log.service }}</div>
                   {% if log.notes %}<div class="text-xs opacity-60">{{ log.notes }}</div>{% endif %}
+                  {% if log.receipt %}<div class="text-xs mt-1">{% include "partials/receipt_link.html" with record=log %}</div>{% endif %}
                 </td>
                 <td>{% for tag in log.tags.all %}<span class="badge badge-ghost badge-sm mr-1">{{ tag.name }}</span>{% endfor %}</td>
                 <td class="text-right whitespace-nowrap">{{ log.mileage|floatformat:"0g" }} mi</td>
@@ -44,7 +45,7 @@
     <details class="collapse collapse-arrow bg-base-200">
       <summary class="collapse-title font-medium">Log maintenance</summary>
       <div class="collapse-content">
-        <form method="post" action="{% url 'garage:maintenance_create' vehicle.pk %}" novalidate>
+        <form method="post" action="{% url 'garage:maintenance_create' vehicle.pk %}" enctype="multipart/form-data" novalidate>
           {% csrf_token %}
           {% with form=maintenance_form %}{% include "partials/part_form_fields.html" %}{% endwith %}
           <button type="submit" class="btn btn-secondary mt-3">Add log</button>

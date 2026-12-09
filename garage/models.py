@@ -4,7 +4,34 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.urls import reverse
 from django.utils import timezone
+
+from .receipts import receipt_upload_to, validate_receipt
+
+
+class ReceiptMixin:
+    """Helpers for the optional `receipt` file. Links always go through the ownership-checked
+    receipt view named by RECEIPT_URL_NAME, never a media URL."""
+
+    RECEIPT_URL_NAME = ""
+
+    @property
+    def receipt_url(self):
+        return reverse(self.RECEIPT_URL_NAME, args=[self.pk]) if self.pk else ""
+
+    @property
+    def receipt_filename(self):
+        return self.receipt.name.rsplit("/", 1)[-1] if self.receipt else ""
+
+
+def receipt_field():
+    return models.FileField(
+        upload_to=receipt_upload_to,
+        blank=True,
+        validators=[validate_receipt],
+        help_text="Optional image (JPG, PNG, GIF, WEBP) or PDF, up to 5 MB.",
+    )
 
 
 class Vehicle(models.Model):
@@ -71,12 +98,14 @@ class PartQuerySet(models.QuerySet):
         return self.annotate(status_order=order).order_by("status_order", "created_at", "pk")
 
 
-class Part(models.Model):
+class Part(ReceiptMixin, models.Model):
     class Status(models.TextChoices):
         PLANNED = "planned", "Planned"
         ORDERED = "ordered", "Ordered"
         INSTALLED = "installed", "Installed"
         NEEDS_REPLACEMENT = "needs_replacement", "Needs Replacement"
+
+    RECEIPT_URL_NAME = "garage:part_receipt"
 
     BADGE_CLASSES = {
         Status.PLANNED: "badge-info",
@@ -123,6 +152,7 @@ class Part(models.Model):
         related_name="replacements",
         help_text="The failed part this one replaces.",
     )
+    receipt = receipt_field()
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -189,8 +219,10 @@ class Part(models.Model):
         return replacement
 
 
-class MaintenanceLog(models.Model):
+class MaintenanceLog(ReceiptMixin, models.Model):
     """A routine service record. Its cost never touches the build budget."""
+
+    RECEIPT_URL_NAME = "garage:maintenance_receipt"
 
     vehicle = models.ForeignKey(Vehicle, on_delete=models.CASCADE, related_name="maintenance_logs")
     service = models.CharField(max_length=120, help_text="e.g. Oil change, brake fluid flush.")
@@ -203,6 +235,7 @@ class MaintenanceLog(models.Model):
     )
     tags = models.ManyToManyField(Tag, blank=True, related_name="maintenance_logs")
     notes = models.TextField(blank=True, help_text="Shop, parts used, anything useful.")
+    receipt = receipt_field()
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
