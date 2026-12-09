@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{% if vehicle %}Edit {{ vehicle.display_name }}{% else %}Add vehicle{% endif %}{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow max-w-2xl mx-auto">
+  <div class="card-body">
+    <h1 class="card-title text-2xl">{% if vehicle %}Edit {{ vehicle.display_name }}{% else %}Add a vehicle{% endif %}</h1>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div role="alert" class="alert alert-error">
+          {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+        </div>
+      {% endif %}
+      <div class="grid gap-x-4 sm:grid-cols-2">
+        {% for field in form %}
+          <fieldset class="fieldset{% if field.name == 'vin' %} sm:col-span-2{% endif %}">
+            <label class="fieldset-legend" for="{{ field.id_for_label }}">
+              {{ field.label }}{% if not field.field.required %} <span class="font-normal opacity-60">(optional)</span>{% endif %}
+            </label>
+            {{ field }}
+            {% for error in field.errors %}<p class="label text-error whitespace-normal">{{ error }}</p>{% endfor %}
+            {% if field.help_text %}<p class="label whitespace-normal text-xs">{{ field.help_text }}</p>{% endif %}
+          </fieldset>
+        {% endfor %}
+      </div>
+      <div class="flex gap-2 mt-4">
+        <button type="submit" class="btn btn-primary">{% if vehicle %}Save changes{% else %}Add vehicle{% endif %}</button>
+        <a href="{% if vehicle %}{% url 'garage:vehicle_detail' vehicle.pk %}{% else %}{% url 'garage:vehicle_list' %}{% endif %}" class="btn btn-ghost">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ vehicle.display_name }}{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow">
+  <div class="card-body">
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <div>
+        <h1 class="card-title text-2xl">{{ vehicle.display_name }}</h1>
+        <p class="font-mono text-sm opacity-70">VIN {{ vehicle.vin }}</p>
+      </div>
+      <div class="flex gap-2">
+        <a href="{% url 'garage:vehicle_edit' vehicle.pk %}" class="btn btn-sm btn-outline">Edit</a>
+        <a href="{% url 'garage:vehicle_delete' vehicle.pk %}" class="btn btn-sm btn-error btn-outline">Delete</a>
+      </div>
+    </div>
+    <dl class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4 text-sm">
+      <div><dt class="opacity-60">Year</dt><dd>{{ vehicle.year }}</dd></div>
+      <div><dt class="opacity-60">Make</dt><dd>{{ vehicle.make }}</dd></div>
+      <div><dt class="opacity-60">Model</dt><dd>{{ vehicle.model }}</dd></div>
+      <div><dt class="opacity-60">Build budget</dt><dd>{% if vehicle.budget is not None %}${{ vehicle.budget }}{% else %}No budget{% endif %}</dd></div>
+      {% if vehicle.engine_displacement_l %}<div><dt class="opacity-60">Displacement</dt><dd>{{ vehicle.engine_displacement_l }} L</dd></div>{% endif %}
+      {% if vehicle.engine_cylinders %}<div><dt class="opacity-60">Cylinders</dt><dd>{{ vehicle.engine_cylinders }}</dd></div>{% endif %}
+      {% if vehicle.engine_model %}<div><dt class="opacity-60">Engine model</dt><dd>{{ vehicle.engine_model }}</dd></div>{% endif %}
+    </dl>
+  </div>
+</div>
+<a href="{% url 'garage:vehicle_list' %}" class="link mt-4 inline-block">&larr; Back to my garage</a>
+{% endblock %}

@@ -28,6 +28,45 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-08 — Phase 2 (vehicles with manual entry)
+
+### Prompts
+1. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 2`
+2. Yes, go ahead
+3. Yes approved make it pass
+4. Yes, go ahead to Test 2.
+5. Approved. Make Test 2 pass and proceed to Test 3.
+6. Approved. Make it  pass and finish building the rest of Phase 2.
+7. It passed. Write this session log to PROMPTS.md according to its instructions.
+
+### Summary
+- **Outcome:** Added the `Vehicle` model and migration `garage/0001_vehicle`:
+  VIN, year, make, model, optional engine fields (displacement, cylinders,
+  engine model), nickname, an optional non-negative `Decimal` budget,
+  timestamps, and a unique (owner, VIN) constraint. Added `VehicleForm`
+  (`garage/forms.py`), which uppercases the VIN, checks it against a
+  17-character pattern with no I/O/Q, and rejects a VIN already in the
+  same owner's garage with a form error (the database constraint stays as
+  a backstop). Added owner-scoped list, create, detail, edit and delete
+  views at the planned URLs, with DaisyUI templates. Delete needs a POST
+  from the confirmation page. Every single-vehicle lookup goes through
+  `_get_vehicle()`, which returns 404 for another user's vehicle. Vehicles
+  are registered in the admin. Three behaviors were built with TDD (VIN
+  format and uppercasing, duplicate VIN per owner, cross-user 404s), and
+  10 normal tests were added afterwards; the suite has 22 passing tests.
+  Ruff, `manage.py check` and `makemigrations --check` are clean. The user
+  checked the phase manually in the browser and it passed.
+- **Deviations:** None. All three proposed TDD behaviors and each RED test
+  were approved without changes.
+- **Sideways:** While styling the form, the agent first added `input-error`
+  classes by reading `self.errors` inside `VehicleForm.__init__`, which
+  would have run validation while the form was still being built. The
+  agent noticed this on review, before running anything, and removed it;
+  errors are shown as text under each field instead. For test 3, the
+  views were first written without the owner filter on purpose, so the
+  RED test could show an intruder getting a 200 response. The VIN check
+  digit is not validated (the plan only asks for length and characters).
+
 ## 2026-12-08 — CLAUDE.md and Phase 1 (project setup and accounts)
 
 ### Prompts
