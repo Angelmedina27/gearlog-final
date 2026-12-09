@@ -28,6 +28,60 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-08 — Phase 3 (VIN decode via NHTSA vPIC)
+
+### Prompts
+1. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 3`
+2. Approved. Go ahead with those three TDD behaviors for Phase 3
+3. Yes I approve
+4. Yes go ahead
+5. Yes
+6. Yes, approve
+7. YEs go ahead
+8. Yes go ahead
+9. It passed, Write this session log to PROMPTS.md according to its instructions.
+
+### Summary
+- **Outcome:** Added `garage/vin.py`, an isolated service whose
+  `decode_vin()` calls vPIC `DecodeVinValues` with `format=json` and a
+  5-second timeout using the standard library's `urllib` (no new
+  dependency). A result counts as a success only when the comma-separated
+  `ErrorCode` contains `0` and `ModelYear`, `Make` and `Model` are
+  non-blank (and the year is numeric). It maps those plus `DisplacementL`
+  (rounded to one decimal, e.g. `3.0`), `EngineCylinders` and
+  `EngineModel` to the `VehicleForm` field names. Every failure (timeout,
+  network or HTTP error, non-200, bad JSON, empty `Results`, non-zero
+  error code, missing core field) is returned with a message ending
+  "You can enter the details by hand." and never raised. Added the
+  login-required, POST-only `/vehicles/decode-vin/` view. It skips the
+  lookup for a malformed VIN, keeps what the user already typed, lays the
+  decoded values over it in an unbound form, and saves nothing. Added
+  `templates/partials/vehicle_form_fields.html` with the HTMX "Decode
+  VIN" button, a spinner and a success or warning alert; the add and edit
+  pages include it so both render the same fields. TDD covered three
+  behaviors (clean decode mapping, the failure cases as one parametrized
+  test, and the decode view); two normal tests were added afterwards
+  (malformed VIN makes no network call, GET returns 405). The suite has
+  35 passing tests. Ruff, `manage.py check`, `makemigrations --check` and
+  the Tailwind build are clean. A live run against vPIC matched the
+  mocks: `1HGCM82693A004176` decoded to 2003 HONDA Accord 3.0 L 6-cyl
+  J30A4, and `1HGCM82633A004176` and a made-up VIN fell back. The user
+  checked the phase manually in the browser and it passed.
+- **Deviations:** None. All three proposed TDD behaviors and each RED
+  test were approved without changes. The agent asked the user to
+  confirm one choice built into test 1, rounding displacement to one
+  decimal place instead of storing vPIC's raw `2.998832712`, and the user
+  approved it.
+- **Sideways:** In the RED run for behavior 2, three cases failed on an
+  assertion and six raised exceptions (`ValueError`, `HTTPError`,
+  `TimeoutError`, `URLError`, `IndexError`). The agent kept those as RED
+  because "never raises" is the behavior under test, and said so when
+  asking for approval. `ruff format` on Python 3.14 rewrote
+  `except (OSError, ValueError, ...)` to the PEP 758 form
+  `except OSError, ValueError, ...`, which behaves the same. The browser
+  side (HTMX swap without a page reload) is covered only by the user's
+  manual check, not by an automated test.
+
 ## 2026-12-08 — Phase 2 (vehicles with manual entry)
 
 ### Prompts
