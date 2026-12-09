@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_http_methods
 
 from .budget import budget_for, maintenance_total
@@ -17,7 +18,8 @@ from .forms import (
     VehicleBudgetForm,
     VehicleForm,
 )
-from .models import MaintenanceLog, Part, Vehicle
+from .history import SORTS, build_history
+from .models import MaintenanceLog, Part, Tag, Vehicle
 from .vin import MANUAL_HINT, VinDecodeResult, decode_vin
 
 
@@ -378,3 +380,35 @@ def part_receipt(request, pk):
 @require_http_methods(["GET"])
 def maintenance_receipt(request, pk):
     return _serve_receipt(request, _get_log(request, pk))
+
+
+# --- History: every part and service record across the garage ---
+
+
+@login_required
+@require_http_methods(["GET"])
+def history(request):
+    """The whole garage in one filterable table. HTMX requests get just the results region;
+    loading the same URL directly (or a back-button history restore) gets the full page."""
+    result = build_history(request.user, request.GET)
+    context = {
+        "result": result,
+        "filters": result.filters,
+        "records": result.page.object_list,
+        "page_obj": result.page,
+        "result_count": result.count,
+        "result_total": result.total,
+        "all_tags": Tag.objects.all(),
+        "statuses": Part.Status.choices,
+        "sorts": SORTS,
+        "page_range": result.page.paginator.get_elided_page_range(
+            result.page.number, on_each_side=2, on_ends=1
+        ),
+    }
+    partial = request.headers.get("HX-Request") and not request.headers.get(
+        "HX-History-Restore-Request"
+    )
+    template = "partials/history_results.html" if partial else "garage/history.html"
+    response = render(request, template, context)
+    patch_vary_headers(response, ["HX-Request"])
+    return response

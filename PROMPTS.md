@@ -28,6 +28,80 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Phase 10 (History page)
+
+### Prompts
+1. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 10`
+2. Yes I approve those three
+3. Yes make it pass
+4. Yes, go on to behavior 2
+5. Yes make it pass
+6. Yes, go on to behavior 3
+7. Approved make it pass
+8. Yes, go ahead and finish the rest of the phase
+9. It passed, Write this session log to PROMPTS.md according to its instruction.
+
+### Summary
+- **Outcome:** Added `/history/` (Layout 1 from the prototype): one
+  table over every part or service record in the user's garage.
+  - **Query.** `garage/history.py` holds all the logic:
+    - `HistoryFilters` reads and cleans the GET parameters (`kind`,
+      `q`, `vehicle`, `status`, repeated `tag`, `sort`, `page`). Unknown
+      values fall back to the defaults. A vehicle ID the user doesn't
+      own is ignored, so it reveals nothing.
+    - `HistoryFilters` also builds every link: toggle, chips, Clear all
+      and pager. Every link except the pager's drops `page`, so a change
+      always goes back to page 1.
+    - `build_history()` searches case-insensitively across name, notes,
+      the vehicle's year/make/model/nickname and tag names. It applies
+      the vehicle filter, applies the status filter to parts only, and
+      matches any selected tag (a subquery keeps each record to one
+      row). It sorts by newest, oldest, cost high→low, cost low→high or
+      name A→Z.
+    - The count and total cover the whole filtered set. Pages hold 10
+      rows through `Paginator.get_page()`, which turns junk into page 1
+      and an out-of-range page into the last page. The Parts and
+      Service counts both follow the shared filters.
+  - **View and templates.**
+    - `history` (GET, login required) renders the full page, or only
+      `partials/history_results.html` for HTMX requests. A back-button
+      history restore still gets the full page, and the response sets
+      `Vary: HX-Request`.
+    - The partial holds the filter form (keyword with a 300 ms delay,
+      vehicle, status, sort, tag pills), the active-filter chips,
+      Clear all, the Parts/Service toggle with counts, the summary, the
+      separate Parts and Service columns, receipt links through the
+      protected views, the empty state and a shortened pager. HTMX
+      swaps the whole region and pushes the URL.
+    - On Service the status select is disabled and labelled "n/a for
+      service".
+    - A new `history_tags` module has `highlight` (escapes the text and
+      wraps matches in `<mark>`), `thousands`, `page_url` and
+      `kind_url`. A History link was added to the navbar.
+  - **Tests.** 19 new tests in `garage/tests/test_history.py`, 142 in
+    total. Ruff, `manage.py check` and `makemigrations --check` are
+    clean, and no migration was needed. The user verified the page in
+    the browser.
+- **Deviations:** None. All three TDD behaviors were approved as
+  proposed: keyword search with ownership; pagination, clamping and
+  whole-set totals; and status ignored on Service with tags matching
+  any. One choice was raised but not overridden: `page=0` goes to the
+  last page (Django's `get_page` behaviour) rather than page 1.
+- **Sideways:**
+  - The first try at writing `history.py` was rejected because the file
+    had changed on disk since it was read. It was read again, then
+    rewritten.
+  - A new test failed because the highlight markup splits "Downpipe"
+    into `<mark>Down</mark>pipe`. The assertion was wrong, not the code,
+    and it was fixed.
+  - A Python edit script crashed on Windows' default cp1252 encoding (a
+    curly quote in the test file). It was re-run with UTF-8, and
+    `git diff` confirmed that the earlier scripted edit to `base.html`
+    hadn't damaged its UTF-8.
+  - Ruff reformatted one long line in the tests.
+  - The rebuilt Tailwind CSS was checked to contain the new classes
+    (`bg-warning/50`, `has-[:focus-visible]:outline-2`, `line-clamp-2`).
+
 ## 2026-12-09 — Phase 9 (Receipts)
 
 ### Prompts

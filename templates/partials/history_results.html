@@ -1,0 +1,181 @@
+{% load budget_tags history_tags %}
+{# The whole /history/ region: filter bar, toggle, summary, table and pager. HTMX swaps it as  #}
+{# one piece and pushes the URL; the keyword box keeps focus across swaps because it has an id. #}
+{% url 'garage:history' as history_url %}
+<div id="history" class="space-y-4" hx-target="#history" hx-swap="outerHTML" hx-push-url="true">
+
+  <form id="history-filters" method="get" action="{{ history_url }}"
+        hx-get="{{ history_url }}"
+        hx-trigger="change, input changed delay:300ms from:#history-q, submit"
+        hx-sync="this:replace"
+        class="card bg-base-100 shadow">
+    <input type="hidden" name="kind" value="{{ filters.kind }}">
+    <div class="card-body p-4 gap-3">
+      <div class="flex flex-wrap gap-2 items-end">
+        <label class="flex flex-col gap-1 grow min-w-52">
+          <span class="text-xs opacity-70">Keyword</span>
+          <input id="history-q" type="search" name="q" value="{{ filters.q }}" autocomplete="off"
+                 class="input input-sm w-full" placeholder="Search name, notes, vehicle, tags&hellip;">
+        </label>
+        <label class="flex flex-col gap-1 w-52">
+          <span class="text-xs opacity-70">Vehicle</span>
+          <select name="vehicle" class="select select-sm">
+            <option value="">All vehicles</option>
+            {% for v in filters.vehicles %}
+              <option value="{{ v.pk }}"{% if v == filters.vehicle %} selected{% endif %}>{{ v.display_name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 w-48">
+          <span class="text-xs opacity-70">Part status{% if not filters.status_applies %} (n/a for service){% endif %}</span>
+          <select name="status" class="select select-sm"{% if not filters.status_applies %} disabled{% endif %}>
+            <option value="">{% if filters.status_applies %}All statuses{% else %}n/a{% endif %}</option>
+            {% if filters.status_applies %}
+              {% for value, label in statuses %}
+                <option value="{{ value }}"{% if value == filters.status %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            {% endif %}
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 w-44">
+          <span class="text-xs opacity-70">Sort</span>
+          <select name="sort" class="select select-sm">
+            {% for value, label in sorts.items %}
+              <option value="{{ value }}"{% if value == filters.sort %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn btn-sm">Search</button>
+        <a href="{{ history_url }}{{ filters.clear_url }}" hx-get="{{ history_url }}{{ filters.clear_url }}"
+           class="btn btn-sm btn-ghost">Clear all</a>
+      </div>
+
+      <fieldset class="flex flex-wrap items-center gap-2">
+        <legend class="sr-only">Tags</legend>
+        <span class="text-xs opacity-70">Tags (match any):</span>
+        {% for tag in all_tags %}
+          <label class="badge cursor-pointer select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 {% if tag in filters.tags %}badge-primary{% else %}badge-outline{% endif %}">
+            <input type="checkbox" name="tag" value="{{ tag.pk }}" class="sr-only"{% if tag in filters.tags %} checked{% endif %}>
+            {{ tag.name }}
+          </label>
+        {% endfor %}
+      </fieldset>
+
+      {% with chips=filters.chips %}
+        {% if chips %}
+          <div class="flex flex-wrap items-center gap-1 text-xs">
+            <span class="opacity-70">Active:</span>
+            {% for label, url in chips %}
+              <a href="{{ history_url }}{{ url }}" hx-get="{{ history_url }}{{ url }}"
+                 class="badge badge-neutral gap-1" aria-label="Remove filter {{ label }}">{{ label }} <span aria-hidden="true">&#10005;</span></a>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+    </div>
+  </form>
+
+  <section class="card bg-base-100 shadow">
+    <div class="card-body p-4 gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="join" role="group" aria-label="Record type">
+          {% kind_url filters "parts" as parts_url %}{% kind_url filters "service" as service_url %}
+          <a href="{{ history_url }}{{ parts_url }}" hx-get="{{ history_url }}{{ parts_url }}"
+             class="btn btn-sm join-item{% if filters.kind == 'parts' %} btn-primary{% endif %}"
+             {% if filters.kind == 'parts' %}aria-current="page"{% endif %}>Parts <span class="badge badge-sm">{{ result.parts_count }}</span></a>
+          <a href="{{ history_url }}{{ service_url }}" hx-get="{{ history_url }}{{ service_url }}"
+             class="btn btn-sm join-item{% if filters.kind == 'service' %} btn-primary{% endif %}"
+             {% if filters.kind == 'service' %}aria-current="page"{% endif %}>Service <span class="badge badge-sm">{{ result.service_count }}</span></a>
+        </div>
+        <p class="text-sm opacity-70" id="history-summary">
+          {{ result_count }} {% if result_count == 1 %}{% if filters.kind == 'parts' %}part{% else %}service log{% endif %}{% else %}{{ result.noun }}{% endif %}
+          &middot; {{ result_total|dollars }} total
+        </p>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="table table-sm table-zebra">
+          <thead>
+            {% if filters.kind == 'parts' %}
+              <tr><th>Date</th><th>Vehicle</th><th>Part</th><th>Tags</th><th>Status</th><th class="text-right">Price</th><th>Receipt</th></tr>
+            {% else %}
+              <tr><th>Date</th><th>Vehicle</th><th>Service</th><th>Tags</th><th class="text-right">Mileage</th><th class="text-right">Cost</th><th>Receipt</th></tr>
+            {% endif %}
+          </thead>
+          <tbody>
+            {% for record in records %}
+              <tr>
+                <td class="whitespace-nowrap">{{ record.date|date:"Y-m-d" }}</td>
+                <td class="whitespace-nowrap">
+                  <a href="{% url 'garage:vehicle_detail' record.vehicle_id %}{% if filters.kind == 'service' %}?maintenance=1#maintenance{% endif %}"
+                     class="link link-hover">{{ record.vehicle.display_name|highlight:filters.q }}</a>
+                </td>
+                <td>
+                  <div class="font-medium">{% if filters.kind == 'parts' %}{{ record.name|highlight:filters.q }}{% else %}{{ record.service|highlight:filters.q }}{% endif %}</div>
+                  {% if record.notes %}<div class="text-xs opacity-60 whitespace-pre-line line-clamp-2">{{ record.notes|highlight:filters.q }}</div>{% endif %}
+                </td>
+                <td>
+                  <div class="flex flex-wrap gap-1">
+                    {% for tag in record.tags.all %}
+                      <span class="badge badge-sm {% if tag in filters.tags %}badge-primary{% else %}badge-ghost{% endif %}">{{ tag.name|highlight:filters.q }}</span>
+                    {% empty %}<span class="opacity-40">&mdash;</span>{% endfor %}
+                  </div>
+                </td>
+                {% if filters.kind == 'parts' %}
+                  <td><span class="badge {{ record.badge_class }} badge-sm whitespace-nowrap">{{ record.get_status_display }}</span></td>
+                  <td class="text-right whitespace-nowrap">{{ record.price|dollars }}</td>
+                {% else %}
+                  <td class="text-right whitespace-nowrap">{{ record.mileage|thousands }} mi</td>
+                  <td class="text-right whitespace-nowrap">{{ record.cost|dollars }}</td>
+                {% endif %}
+                <td class="text-xs whitespace-nowrap">
+                  {% if record.receipt %}{% include "partials/receipt_link.html" %}{% else %}<span class="opacity-40">&mdash;</span>{% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="7" class="text-center py-8 opacity-70">
+                  {% if filters.chips %}
+                    No {{ result.noun }} match these filters.
+                    <a href="{{ history_url }}{{ filters.clear_url }}" hx-get="{{ history_url }}{{ filters.clear_url }}" class="link">Clear all filters</a>
+                  {% else %}
+                    No {{ result.noun }} yet. Add them from a <a href="{% url 'garage:vehicle_list' %}" class="link">vehicle page</a>.
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if page_obj.has_other_pages %}
+        <nav class="flex justify-center" aria-label="Pages">
+          <div class="join">
+            {% if page_obj.has_previous %}
+              {% page_url filters page_obj.previous_page_number as prev_url %}
+              <a href="{{ history_url }}{{ prev_url }}" hx-get="{{ history_url }}{{ prev_url }}" class="join-item btn btn-sm" aria-label="Previous page">&laquo;</a>
+            {% else %}
+              <span class="join-item btn btn-sm btn-disabled" aria-hidden="true">&laquo;</span>
+            {% endif %}
+            {% for number in page_range %}
+              {% if number == page_obj.paginator.ELLIPSIS %}
+                <span class="join-item btn btn-sm btn-disabled">{{ number }}</span>
+              {% elif number == page_obj.number %}
+                <span class="join-item btn btn-sm btn-active" aria-current="page">{{ number }}</span>
+              {% else %}
+                {% page_url filters number as num_url %}
+                <a href="{{ history_url }}{{ num_url }}" hx-get="{{ history_url }}{{ num_url }}" class="join-item btn btn-sm">{{ number }}</a>
+              {% endif %}
+            {% endfor %}
+            {% if page_obj.has_next %}
+              {% page_url filters page_obj.next_page_number as next_url %}
+              <a href="{{ history_url }}{{ next_url }}" hx-get="{{ history_url }}{{ next_url }}" class="join-item btn btn-sm" aria-label="Next page">&raquo;</a>
+            {% else %}
+              <span class="join-item btn btn-sm btn-disabled" aria-hidden="true">&raquo;</span>
+            {% endif %}
+          </div>
+        </nav>
+      {% endif %}
+    </div>
+  </section>
+</div>

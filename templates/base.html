@@ -17,6 +17,7 @@
     <div class="flex-none flex items-center gap-2">
       {% if user.is_authenticated %}
         <a href="{% url 'garage:vehicle_list' %}" class="btn btn-sm btn-ghost">My garage</a>
+        <a href="{% url 'garage:history' %}" class="btn btn-sm btn-ghost">History</a>
         <span class="text-sm opacity-70 hidden sm:inline">{{ user.username }}</span>
         <form method="post" action="{% url 'accounts:logout' %}">
           {% csrf_token %}
