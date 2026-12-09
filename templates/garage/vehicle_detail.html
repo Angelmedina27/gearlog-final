@@ -31,7 +31,7 @@
     {% if parts %}
       <div class="overflow-x-auto">
         <table class="table table-sm">
-          <thead><tr><th>Part</th><th>Tags</th><th>Price</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Part</th><th>Tags</th><th>Price</th><th>Status</th><th>Change status</th><th></th></tr></thead>
           <tbody>
             {% for part in parts %}{% include "partials/part_row.html" %}{% endfor %}
           </tbody>

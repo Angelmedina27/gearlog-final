@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -84,6 +85,25 @@ class Part(models.Model):
         Status.NEEDS_REPLACEMENT: "badge-error",
     }
 
+    # The single source of truth for status changes: current -> {target: button label}.
+    # Used by change_status(), the part row template and (later) the API.
+    TRANSITIONS = {
+        Status.PLANNED: {
+            Status.ORDERED: "Order",
+            Status.INSTALLED: "Install (bought in-store)",
+        },
+        Status.ORDERED: {
+            Status.INSTALLED: "Install",
+            Status.PLANNED: "Cancel order",
+        },
+        Status.INSTALLED: {
+            Status.NEEDS_REPLACEMENT: "Flag: needs replacement",
+        },
+        Status.NEEDS_REPLACEMENT: {
+            Status.INSTALLED: "Resolve",
+        },
+    }
+
     vehicle = models.ForeignKey(Vehicle, on_delete=models.CASCADE, related_name="parts")
     name = models.CharField(max_length=120)
     price = models.DecimalField(
@@ -109,3 +129,19 @@ class Part(models.Model):
     @property
     def badge_class(self):
         return self.BADGE_CLASSES[self.status]
+
+    @property
+    def allowed_transitions(self):
+        """[(target status, button label), ...] for the transitions allowed from here."""
+        return list(self.TRANSITIONS.get(self.status, {}).items())
+
+    def change_status(self, new_status):
+        """The only way to change a part's status; rejects anything not in TRANSITIONS."""
+        if new_status not in self.TRANSITIONS.get(self.status, {}):
+            current = self.get_status_display()
+            target = dict(self.Status.choices).get(new_status, new_status)
+            raise ValidationError(
+                f"A part can't go from {current} to {target}.", code="invalid_transition"
+            )
+        self.status = new_status
+        self.save(update_fields=["status", "updated_at"])

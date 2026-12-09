@@ -28,6 +28,57 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-08 — Phase 5 (Status changes)
+
+### Prompts
+1. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 5`
+2. Yes I approve
+3. Yes make it pass
+4. Yes move onto behavior 2
+5. Yes make it pass
+6. Yes move onto behavior 3
+7. Yes make it pass
+8. It passed, Write this session log to PROMPTS.md according to its instructions.
+
+### Summary
+- **Outcome:** Added `Part.TRANSITIONS`, a single table that maps each
+  current status to its allowed targets and their button labels:
+  Planned → Ordered ("Order") or Installed ("Install (bought
+  in-store)"), Ordered → Installed ("Install") or Planned ("Cancel
+  order"), Installed → Needs Replacement ("Flag: needs replacement"),
+  and Needs Replacement → Installed ("Resolve"). `Part.change_status()`
+  is the only way to change a status. It raises `ValidationError` ("A
+  part can't go from X to Y.") for any move not in the table, including
+  unknown statuses, and saves nothing in that case. An
+  `allowed_transitions` property feeds the template. The new
+  POST-only, owner-scoped view at `/parts/<pk>/status/` returns the
+  re-rendered row over HTMX. On a disallowed move, the row shows the
+  error under the badge and keeps the real status. Without HTMX, the
+  view redirects to the vehicle page with a flash message. The parts
+  table gained a "Change status" column that shows only the allowed
+  buttons. TDD covered three behaviors: the full 12-pair transition
+  matrix plus an unknown status; a disallowed POST from a stale page
+  showing the error and leaving the part unchanged; and each row
+  showing exactly the allowed buttons with the agreed labels. Five
+  normal tests were added afterwards: an allowed POST updates the badge
+  and buttons, the redirect without HTMX, GET gives 405, another user's
+  part gives 404, and login is required. The suite has 65 passing
+  tests. Ruff, `manage.py check`, `makemigrations --check` (no
+  migration needed) and the Tailwind build are clean. The user checked
+  the phase manually in the browser and it passed.
+- **Deviations:** None. All three proposed TDD behaviors and each RED
+  test were approved without changes. The agent chose to return the
+  disallowed-transition error as a 200 response containing the row,
+  not a 400, because HTMX doesn't swap 4xx responses by default. It
+  said so when asking for approval; the API in Phase 12 will still
+  return 400.
+- **Sideways:** Nothing failed. To get RED runs that failed on
+  assertions, the agent first added a `change_status()` that did
+  nothing and a view stub that returned an empty 200. The manual check
+  steps note that typing the status URL into the browser sends a GET,
+  so it gives 405, not 404; the cross-user 404 for a POST is covered by
+  a test.
+
 ## 2026-12-08 — Phase 4 (Parts and tags)
 
 ### Prompts

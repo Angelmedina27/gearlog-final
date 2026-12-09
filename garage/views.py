@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
@@ -164,3 +165,27 @@ def part_price(request, pk):
             messages.error(request, f"{part.name}: {price_error}")
         return redirect("garage:vehicle_detail", pk=part.vehicle_id)
     return render(request, "partials/part_row.html", {"part": part, "price_error": price_error})
+
+
+@login_required
+@require_http_methods(["POST"])
+def part_status(request, pk):
+    """HTMX: apply a status transition and return the re-rendered part row.
+
+    Disallowed transitions (e.g. from a stale page) are rejected by change_status() and
+    reported on the row; the part is left unchanged.
+    """
+    part = _get_part(request, pk)
+    status_error = None
+    try:
+        part.change_status(request.POST.get("status", ""))
+    except ValidationError as exc:
+        status_error = exc.messages[0]
+
+    if not request.headers.get("HX-Request"):
+        if status_error:
+            messages.error(request, f"{part.name}: {status_error}")
+        else:
+            messages.success(request, f"{part.name} is now {part.get_status_display()}.")
+        return redirect("garage:vehicle_detail", pk=part.vehicle_id)
+    return render(request, "partials/part_row.html", {"part": part, "status_error": status_error})

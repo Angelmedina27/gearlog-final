@@ -1,4 +1,4 @@
-{# One row of the parts table. Also the HTMX response for an inline price edit. #}
+{# One row of the parts table. Also the HTMX response for inline price edits and status changes. #}
 <tr id="part-{{ part.pk }}">
   <td>
     <div class="font-medium">{{ part.name }}</div>
@@ -23,7 +23,23 @@
       {% if price_error %}<p class="text-error text-xs mt-1">{{ price_error }}</p>{% endif %}
     </form>
   </td>
-  <td><span class="badge {{ part.badge_class }} badge-sm whitespace-nowrap">{{ part.get_status_display }}</span></td>
+  <td>
+    <span class="badge {{ part.badge_class }} badge-sm whitespace-nowrap">{{ part.get_status_display }}</span>
+    {% if status_error %}<p class="text-error text-xs mt-1" role="alert">{{ status_error }}</p>{% endif %}
+  </td>
+  <td>
+    {% if part.allowed_transitions %}
+      <form method="post" action="{% url 'garage:part_status' part.pk %}"
+            hx-post="{% url 'garage:part_status' part.pk %}"
+            hx-target="#part-{{ part.pk }}" hx-swap="outerHTML" hx-sync="this:drop"
+            class="flex flex-wrap gap-1">
+        {% csrf_token %}
+        {% for target, label in part.allowed_transitions %}
+          <button type="submit" name="status" value="{{ target }}" class="btn btn-xs btn-outline whitespace-nowrap">{{ label }}</button>
+        {% endfor %}
+      </form>
+    {% endif %}
+  </td>
   <td class="whitespace-nowrap">
     <a href="{% url 'garage:part_edit' part.pk %}" class="btn btn-xs btn-ghost">Edit</a>
     <a href="{% url 'garage:part_delete' part.pk %}" class="btn btn-xs btn-ghost text-error">Delete</a>
