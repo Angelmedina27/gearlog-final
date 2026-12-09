@@ -1,0 +1,31 @@
+{# One row of the parts table. Also the HTMX response for an inline price edit. #}
+<tr id="part-{{ part.pk }}">
+  <td>
+    <div class="font-medium">{{ part.name }}</div>
+    {% if part.notes %}<div class="text-xs opacity-60 whitespace-pre-line">{{ part.notes }}</div>{% endif %}
+  </td>
+  <td>
+    <div class="flex flex-wrap gap-1">
+      {% for tag in part.tags.all %}<span class="badge badge-ghost badge-sm">{{ tag.name }}</span>{% empty %}<span class="opacity-40">&mdash;</span>{% endfor %}
+    </div>
+  </td>
+  <td>
+    <form method="post" action="{% url 'garage:part_price' part.pk %}"
+          hx-post="{% url 'garage:part_price' part.pk %}"
+          hx-target="#part-{{ part.pk }}" hx-swap="outerHTML"
+          hx-trigger="change, submit" hx-sync="this:replace">
+      {% csrf_token %}
+      <label class="input input-sm w-32{% if price_error %} input-error{% endif %}">
+        <span class="opacity-60">$</span>
+        <input type="number" name="price" value="{{ part.price }}" step="0.01" min="0"
+               aria-label="Price of {{ part.name }}">
+      </label>
+      {% if price_error %}<p class="text-error text-xs mt-1">{{ price_error }}</p>{% endif %}
+    </form>
+  </td>
+  <td><span class="badge {{ part.badge_class }} badge-sm whitespace-nowrap">{{ part.get_status_display }}</span></td>
+  <td class="whitespace-nowrap">
+    <a href="{% url 'garage:part_edit' part.pk %}" class="btn btn-xs btn-ghost">Edit</a>
+    <a href="{% url 'garage:part_delete' part.pk %}" class="btn btn-xs btn-ghost text-error">Delete</a>
+  </td>
+</tr>

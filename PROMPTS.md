@@ -28,6 +28,66 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-08 — Phase 4 (Parts and tags)
+
+### Prompts
+1. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 4`
+2. Yes I approve those three
+3. Yes make it pass
+4. Yes go ahead
+5. Yes make it pass
+6. Yes move onto behavior 3
+7. Yes make it pass
+8. Yes go ahead
+9. It passed, Write this session log to PROMPTS.md according to its instructions.
+
+### Summary
+- **Outcome:** Added the global `Tag` model (unique name) and a data
+  migration that seeds Engine, Drivetrain, Suspension, Electrical,
+  Brakes and Interior. Tags can be managed only in the Django admin.
+  Added the `Part` model: vehicle, name, a decimal `price` whose
+  validator says "Price cannot be negative.", status choices defaulting
+  to Planned, tags, notes, date and timestamps. Its badge colors are
+  info, warning, success and error. An `in_status_order()` queryset
+  sorts Planned → Ordered → Installed → Needs Replacement, then by
+  creation. `PartForm` and `PartPriceForm` have no status field. New
+  owner-scoped views: add part (always saved as Planned), edit,
+  delete with a confirmation page, and an HTMX inline price edit at
+  `/parts/<pk>/price/` that returns the re-rendered row
+  (`partials/part_row.html`). An invalid price returns the row with
+  the error and the saved price; a request without HTMX is redirected.
+  The vehicle page now shows the parts table and an add-part form.
+  Parts and tags are registered in the admin. The receipt field and
+  the `replaces` link were left for Phases 9 and 7. TDD covered three
+  behaviors: new parts are always saved as Planned (even when `status`
+  is posted), inline price edits save valid prices and reject negative
+  ones, and another user's parts are 404 on all seven add, edit, price
+  and delete requests. Seven normal tests were added afterwards (seed
+  tags, no status field on either form, editing never changes status,
+  invalid add saves nothing, delete needs a POST, table order, badge
+  colors and only that vehicle's parts, and distinct badge classes).
+  The suite has 45 passing tests. Ruff, `manage.py check`,
+  `makemigrations --check` and the Tailwind build are clean, and the
+  dev database was migrated. The user checked the phase manually in
+  the browser and it passed.
+- **Deviations:** None. All three proposed TDD behaviors and each RED
+  test were approved without changes. The agent chose the error
+  message "Price cannot be negative." instead of Django's default
+  message and said so when asking for approval.
+- **Sideways:** The first RED run for behavior 1 raised `DoesNotExist`
+  instead of failing an assertion. The agent rewrote the lookup as an
+  explicit count assertion, without changing what the test checks.
+  For behaviors 2 and 3, the view stubs raised `NotImplementedError`,
+  so they were replaced with empty 200 responses so that the RED runs
+  failed on assertions. Adding the custom validator message changed
+  the model, so the uncommitted `0002_tag_part` migration was
+  regenerated before the dev database was migrated. While fixing the
+  price view, the agent found that a failed validation had already
+  written the rejected value onto the in-memory part, so the view
+  reloads the part before rendering the row. In the browser, the price
+  input's `min="0"` usually stops a negative price before the server
+  sees it, so the server-side message is covered by the test.
+
 ## 2026-12-08 — Phase 3 (VIN decode via NHTSA vPIC)
 
 ### Prompts

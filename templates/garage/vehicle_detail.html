@@ -24,5 +24,32 @@
     </dl>
   </div>
 </div>
+
+<div class="card bg-base-100 shadow mt-4">
+  <div class="card-body">
+    <h2 class="card-title">Aftermarket parts</h2>
+    {% if parts %}
+      <div class="overflow-x-auto">
+        <table class="table table-sm">
+          <thead><tr><th>Part</th><th>Tags</th><th>Price</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {% for part in parts %}{% include "partials/part_row.html" %}{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="opacity-70">No parts yet. Add the first one below &mdash; it starts on your Planned wishlist.</p>
+    {% endif %}
+
+    <div class="divider my-2"></div>
+    <h3 class="font-semibold">Add a part</h3>
+    <p class="text-sm opacity-70">New parts start as Planned.</p>
+    <form method="post" action="{% url 'garage:part_create' vehicle.pk %}" novalidate>
+      {% csrf_token %}
+      {% with form=part_form %}{% include "partials/part_form_fields.html" %}{% endwith %}
+      <button type="submit" class="btn btn-primary mt-3">Add part</button>
+    </form>
+  </div>
+</div>
 <a href="{% url 'garage:vehicle_list' %}" class="link mt-4 inline-block">&larr; Back to my garage</a>
 {% endblock %}

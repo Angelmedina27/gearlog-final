@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{% if part %}Edit {{ part.name }}{% else %}Add part{% endif %}{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow max-w-2xl mx-auto">
+  <div class="card-body">
+    <h1 class="card-title text-2xl">{% if part %}Edit {{ part.name }}{% else %}Add a part{% endif %}</h1>
+    <p class="text-sm opacity-70">{{ vehicle.display_name }}{% if not part %} · new parts start as Planned{% endif %}</p>
+    <form method="post" action="{% if part %}{% url 'garage:part_edit' part.pk %}{% else %}{% url 'garage:part_create' vehicle.pk %}{% endif %}" novalidate>
+      {% csrf_token %}
+      {% include "partials/part_form_fields.html" %}
+      <div class="flex gap-2 mt-4">
+        <button type="submit" class="btn btn-primary">{% if part %}Save changes{% else %}Add part{% endif %}</button>
+        <a href="{% url 'garage:vehicle_detail' vehicle.pk %}" class="btn btn-ghost">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

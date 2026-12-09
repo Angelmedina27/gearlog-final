@@ -1,6 +1,9 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 class Vehicle(models.Model):
@@ -40,3 +43,69 @@ class Vehicle(models.Model):
     def display_name(self):
         base = f"{self.year} {self.make} {self.model}"
         return f"{self.nickname} ({base})" if self.nickname else base
+
+
+class Tag(models.Model):
+    """A global category label (Engine, Suspension, ...). Managed only in the Django admin."""
+
+    name = models.CharField(max_length=40, unique=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class PartQuerySet(models.QuerySet):
+    def in_status_order(self):
+        """Planned, Ordered, Installed, Needs Replacement; oldest first within each status."""
+        order = models.Case(
+            *(
+                models.When(status=status, then=models.Value(i))
+                for i, status in enumerate(Part.Status.values)
+            ),
+            output_field=models.IntegerField(),
+        )
+        return self.annotate(status_order=order).order_by("status_order", "created_at", "pk")
+
+
+class Part(models.Model):
+    class Status(models.TextChoices):
+        PLANNED = "planned", "Planned"
+        ORDERED = "ordered", "Ordered"
+        INSTALLED = "installed", "Installed"
+        NEEDS_REPLACEMENT = "needs_replacement", "Needs Replacement"
+
+    BADGE_CLASSES = {
+        Status.PLANNED: "badge-info",
+        Status.ORDERED: "badge-warning",
+        Status.INSTALLED: "badge-success",
+        Status.NEEDS_REPLACEMENT: "badge-error",
+    }
+
+    vehicle = models.ForeignKey(Vehicle, on_delete=models.CASCADE, related_name="parts")
+    name = models.CharField(max_length=120)
+    price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0"), message="Price cannot be negative.")],
+    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PLANNED)
+    tags = models.ManyToManyField(Tag, blank=True, related_name="parts")
+    notes = models.TextField(blank=True, help_text="Vendor, part number, anything useful.")
+    date = models.DateField(default=timezone.localdate)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = PartQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def badge_class(self):
+        return self.BADGE_CLASSES[self.status]

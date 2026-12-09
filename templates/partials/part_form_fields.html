@@ -1,0 +1,30 @@
+{# Part detail fields (no status: status only changes through the status buttons). #}
+{% if form.non_field_errors %}
+  <div role="alert" class="alert alert-error">
+    {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+  </div>
+{% endif %}
+<div class="grid gap-x-4 sm:grid-cols-3">
+  {% for field in form %}
+    <fieldset class="fieldset{% if field.name == 'name' or field.name == 'notes' or field.name == 'tags' %} sm:col-span-3{% endif %}">
+      <label class="fieldset-legend" {% if field.name != 'tags' %}for="{{ field.id_for_label }}"{% endif %}>
+        {{ field.label }}{% if not field.field.required %} <span class="font-normal opacity-60">(optional)</span>{% endif %}
+      </label>
+      {% if field.name == 'tags' %}
+        <div class="flex flex-wrap gap-x-4 gap-y-1">
+          {% for choice in field %}
+            <label class="label cursor-pointer gap-2 text-base-content">
+              <input type="checkbox" name="{{ choice.data.name }}" value="{{ choice.data.value }}" class="checkbox checkbox-sm"
+                     {% if choice.data.selected %}checked{% endif %}>
+              {{ choice.choice_label }}
+            </label>
+          {% endfor %}
+        </div>
+      {% else %}
+        {{ field }}
+      {% endif %}
+      {% for error in field.errors %}<p class="label text-error whitespace-normal">{{ error }}</p>{% endfor %}
+      {% if field.help_text %}<p class="label whitespace-normal text-xs">{{ field.help_text }}</p>{% endif %}
+    </fieldset>
+  {% endfor %}
+</div>

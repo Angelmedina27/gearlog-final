@@ -2,7 +2,7 @@ import re
 
 from django import forms
 
-from .models import Vehicle
+from .models import Part, Vehicle
 
 # 17 characters: digits and capital letters except I, O and Q.
 VIN_PATTERN = re.compile(r"[A-HJ-NPR-Z0-9]{17}")
@@ -43,3 +43,26 @@ class VehicleForm(forms.ModelForm):
         if duplicates.exists():
             raise forms.ValidationError("This VIN is already in your garage.")
         return vin
+
+
+class PartForm(forms.ModelForm):
+    """Add/edit a part's details. Status is deliberately not a field: new parts start Planned."""
+
+    class Meta:
+        model = Part
+        fields = ["name", "price", "date", "tags", "notes"]
+        widgets = {
+            "name": forms.TextInput(attrs={"class": "input w-full"}),
+            "price": forms.NumberInput(attrs={"class": "input w-full", "step": "0.01", "min": "0"}),
+            "date": forms.DateInput(attrs={"class": "input w-full", "type": "date"}),
+            "tags": forms.CheckboxSelectMultiple,
+            "notes": forms.Textarea(attrs={"class": "textarea w-full", "rows": 2}),
+        }
+
+
+class PartPriceForm(forms.ModelForm):
+    """The inline price editor on the parts table."""
+
+    class Meta:
+        model = Part
+        fields = ["price"]

@@ -3,8 +3,8 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
-from .forms import VIN_PATTERN, VehicleForm
-from .models import Vehicle
+from .forms import VIN_PATTERN, PartForm, PartPriceForm, VehicleForm
+from .models import Part, Vehicle
 from .vin import MANUAL_HINT, VinDecodeResult, decode_vin
 
 
@@ -64,7 +64,12 @@ def vehicle_decode_vin(request):
 @login_required
 def vehicle_detail(request, pk):
     vehicle = _get_vehicle(request, pk)
-    return render(request, "garage/vehicle_detail.html", {"vehicle": vehicle})
+    parts = vehicle.parts.in_status_order().prefetch_related("tags")
+    return render(
+        request,
+        "garage/vehicle_detail.html",
+        {"vehicle": vehicle, "parts": parts, "part_form": PartForm()},
+    )
 
 
 @login_required
@@ -89,3 +94,73 @@ def vehicle_delete(request, pk):
         messages.success(request, f"Deleted {name}.")
         return redirect("garage:vehicle_list")
     return render(request, "garage/vehicle_confirm_delete.html", {"vehicle": vehicle})
+
+
+def _get_part(request, pk):
+    """Look up a part on one of the requesting user's vehicles; anyone else's is a 404."""
+    return get_object_or_404(Part, pk=pk, vehicle__owner=request.user)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def part_create(request, pk):
+    vehicle = _get_vehicle(request, pk)
+    form = PartForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        part = form.save(commit=False)
+        part.vehicle = vehicle
+        part.status = Part.Status.PLANNED
+        part.save()
+        form.save_m2m()
+        messages.success(request, f"Added {part.name} as Planned.")
+        return redirect("garage:vehicle_detail", pk=vehicle.pk)
+    return render(
+        request, "garage/part_form.html", {"form": form, "vehicle": vehicle, "part": None}
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def part_edit(request, pk):
+    part = _get_part(request, pk)
+    form = PartForm(request.POST or None, instance=part)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, f"Saved changes to {part.name}.")
+        return redirect("garage:vehicle_detail", pk=part.vehicle_id)
+    return render(
+        request, "garage/part_form.html", {"form": form, "vehicle": part.vehicle, "part": part}
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def part_delete(request, pk):
+    part = _get_part(request, pk)
+    if request.method == "POST":
+        name, vehicle_pk = part.name, part.vehicle_id
+        part.delete()
+        messages.success(request, f"Deleted {name}.")
+        return redirect("garage:vehicle_detail", pk=vehicle_pk)
+    return render(request, "garage/part_confirm_delete.html", {"part": part})
+
+
+@login_required
+@require_http_methods(["POST"])
+def part_price(request, pk):
+    """HTMX: save an inline price edit and return the re-rendered part row."""
+    part = _get_part(request, pk)
+    form = PartPriceForm(request.POST, instance=part)
+    price_error = None
+    if form.is_valid():
+        part = form.save()
+    else:
+        price_error = form.errors["price"][0]
+        # Validation already wrote the rejected value onto the in-memory part; reload it.
+        part = _get_part(request, pk)
+
+    if not request.headers.get("HX-Request"):
+        if price_error:
+            messages.error(request, f"{part.name}: {price_error}")
+        return redirect("garage:vehicle_detail", pk=part.vehicle_id)
+    return render(request, "partials/part_row.html", {"part": part, "price_error": price_error})
