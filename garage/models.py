@@ -115,6 +115,14 @@ class Part(models.Model):
     tags = models.ManyToManyField(Tag, blank=True, related_name="parts")
     notes = models.TextField(blank=True, help_text="Vendor, part number, anything useful.")
     date = models.DateField(default=timezone.localdate)
+    replaces = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="replacements",
+        help_text="The failed part this one replaces.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -135,6 +143,15 @@ class Part(models.Model):
         """[(target status, button label), ...] for the transitions allowed from here."""
         return list(self.TRANSITIONS.get(self.status, {}).items())
 
+    @property
+    def replacement(self):
+        """The part created to replace this one, or None. Uses prefetched data when present."""
+        return next(iter(self.replacements.all()), None)
+
+    @property
+    def can_create_replacement(self):
+        return self.status == self.Status.NEEDS_REPLACEMENT and self.replacement is None
+
     def change_status(self, new_status):
         """The only way to change a part's status; rejects anything not in TRANSITIONS."""
         if new_status not in self.TRANSITIONS.get(self.status, {}):
@@ -145,3 +162,28 @@ class Part(models.Model):
             )
         self.status = new_status
         self.save(update_fields=["status", "updated_at"])
+
+    def create_replacement(self):
+        """Create a new Planned part linked to this one, starting from its name, price and tags.
+
+        The original keeps its status (a Needs Replacement part still counts as Spent).
+        Only a Needs Replacement part without a replacement yet can get one.
+        """
+        # Query the database directly: a prefetched (possibly stale) cache must not decide this.
+        if self.status != self.Status.NEEDS_REPLACEMENT:
+            message = "Only a part that needs replacement can get a replacement."
+        elif Part.objects.filter(replaces=self).exists():
+            message = "This part already has a replacement."
+        else:
+            message = None
+        if message:
+            raise ValidationError(message, code="replacement_not_allowed")
+        replacement = Part.objects.create(
+            vehicle=self.vehicle,
+            name=self.name,
+            price=self.price,
+            status=self.Status.PLANNED,
+            replaces=self,
+        )
+        replacement.tags.set(self.tags.all())
+        return replacement

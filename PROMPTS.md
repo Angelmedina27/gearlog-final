@@ -28,6 +28,78 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Phase 7 (Create replacement)
+
+### Prompts
+1. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 7`
+2. Yes I approve
+3. Approved, make it pass
+4. Yes move onto it
+5. Approved
+6. Yes move onto behavior 3
+7. Approved
+8. Yes go ahead
+9. It passed, Write this session log to PROMPTS.md according to its instructions.
+
+### Summary
+- **Outcome:** Added the "Create replacement" flow:
+  - **Link field.** `Part.replaces` is a nullable self-FK with
+    `on_delete=SET_NULL` and `related_name="replacements"`, added in
+    migration `0004_part_replaces`.
+  - **Model method.** `Part.create_replacement()` creates a new
+    Planned part on the same vehicle, copying the name, price and tags
+    (not the notes, which describe the failure) and linking it through
+    `replaces`. The original stays Needs Replacement, so it still
+    counts as Spent. The method raises a `ValidationError` for a part
+    that isn't Needs Replacement, or one that already has a
+    replacement. That check queries the database directly instead of
+    the prefetch cache.
+  - **Template properties.** `Part.replacement` and
+    `Part.can_create_replacement` drive the template.
+  - **View.** The POST-only, owner-scoped view at
+    `/parts/<pk>/replacement/` returns the `#build-section` fragment
+    over HTMX, so the budget panel updates with the parts table, and
+    shows a refused request's message on that part's row. It redirects
+    with a flash message when HTMX isn't used.
+  - **Part row.** It shows "Create replacement" only when allowed, a
+    "Replacement: #N" link on an original that has one, and
+    "↪ replaces #N name" on the replacement.
+
+  TDD covered three behaviors:
+  - one linked Planned part with the original left unchanged
+  - the once-only rule and the status check
+  - deleting the original keeps the replacement and clears its link
+
+  Seven normal tests followed: button visibility, the replaces and
+  replacement notes, the HTMX re-render with the budget showing Spent
+  $450 and Planned $450, a refused request's error on the row, GET 405,
+  a cross-user 404 and the anonymous login redirect. The suite has 99
+  passing tests. Ruff, `manage.py check`, `makemigrations --check` and
+  the Tailwind build are clean. The user checked the phase manually in
+  the browser and it passed.
+- **Deviations:** None. The three TDD behaviors and each RED test were
+  approved without changes. The agent made these choices itself and
+  said so:
+  - It didn't copy notes to the replacement.
+  - It added a "Replacement: #N" link on the original, which isn't in
+    the plan.
+  - It didn't add a database lock against two requests arriving at
+    exactly the same moment. The user wasn't asked and didn't ask for
+    one.
+- **Sideways:**
+  - **Placeholder `on_delete`.** The agent started the field with
+    `on_delete=CASCADE` on purpose so behavior 3 could fail first. It
+    then switched to `SET_NULL`. To keep a single clean migration, it
+    rolled the local database back to `0003`, deleted the first `0004`
+    and generated it again.
+  - **Wrong first RED.** The first RED run for behavior 1 failed with
+    `DoesNotExist` instead of an assertion. A count assertion was added
+    before the `.get()`, without changing what the test checks.
+  - **File-change notice.** A notice reported the test file as changed
+    on disk. The only change was the agent's own appended test.
+  - **Ruff reformat.** Ruff reformatted one test file during the final
+    check.
+
 ## 2026-12-09 — Phase 6 (Build budget panel)
 
 ### Prompts

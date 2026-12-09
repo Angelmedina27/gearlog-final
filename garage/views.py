@@ -72,7 +72,9 @@ def _build_context(vehicle, budget_form=None, no_budget_checked=None, **extra):
         "budget": budget_for(vehicle),
         "budget_form": budget_form or VehicleBudgetForm(instance=vehicle),
         "no_budget_checked": no_budget_checked,
-        "parts": vehicle.parts.in_status_order().prefetch_related("tags"),
+        "parts": vehicle.parts.in_status_order()
+        .select_related("replaces")
+        .prefetch_related("tags", "replacements"),
         **extra,
     }
 
@@ -223,4 +225,31 @@ def part_status(request, pk):
             messages.success(request, f"{part.name} is now {part.get_status_display()}.")
         return redirect("garage:vehicle_detail", pk=part.vehicle_id)
     context = _build_context(part.vehicle, status_error=status_error, error_part_id=part.pk)
+    return render(request, "partials/build_section.html", context)
+
+
+@login_required
+@require_http_methods(["POST"])
+def part_replacement(request, pk):
+    """HTMX: create a linked Planned replacement for a Needs Replacement part.
+
+    Returns the re-rendered budget panel and parts table. A refused request (wrong status,
+    or a replacement already exists, e.g. from a stale page) is reported on the row.
+    """
+    part = _get_part(request, pk)
+    replacement_error = None
+    try:
+        replacement = part.create_replacement()
+    except ValidationError as exc:
+        replacement_error = exc.messages[0]
+
+    if not request.headers.get("HX-Request"):
+        if replacement_error:
+            messages.error(request, f"{part.name}: {replacement_error}")
+        else:
+            messages.success(request, f"Added {replacement.name} as a Planned replacement.")
+        return redirect("garage:vehicle_detail", pk=part.vehicle_id)
+    context = _build_context(
+        part.vehicle, replacement_error=replacement_error, error_part_id=part.pk
+    )
     return render(request, "partials/build_section.html", context)

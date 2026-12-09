@@ -4,6 +4,7 @@
   <td>
     <div class="font-medium">{{ part.name }}</div>
     {% if part.notes %}<div class="text-xs opacity-60 whitespace-pre-line">{{ part.notes }}</div>{% endif %}
+    {% if part.replaces %}<div class="text-xs mt-1"><a href="#part-{{ part.replaces.pk }}" class="link link-hover">&#8618; replaces #{{ part.replaces.pk }} {{ part.replaces.name }}</a></div>{% endif %}
   </td>
   <td>
     <div class="flex flex-wrap gap-1">
@@ -48,6 +49,17 @@
         {% endfor %}
       </form>
     {% endif %}
+    {% if part.can_create_replacement %}
+      <form method="post" action="{% url 'garage:part_replacement' part.pk %}"
+            hx-post="{% url 'garage:part_replacement' part.pk %}"
+            hx-target="#build-section" hx-swap="outerHTML" hx-sync="this:drop" class="mt-1">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-xs btn-outline btn-primary whitespace-nowrap">Create replacement</button>
+      </form>
+    {% elif part.status == "needs_replacement" and part.replacement %}
+      <div class="text-xs mt-1"><a href="#part-{{ part.replacement.pk }}" class="link link-hover">Replacement: #{{ part.replacement.pk }}</a></div>
+    {% endif %}
+    {% if replacement_error and part.pk == error_part_id %}<p class="text-error text-xs mt-1" role="alert">{{ replacement_error }}</p>{% endif %}
   </td>
   <td class="whitespace-nowrap">
     <a href="{% url 'garage:part_edit' part.pk %}" class="btn btn-xs btn-ghost">Edit</a>
