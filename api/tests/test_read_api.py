@@ -1,46 +1,11 @@
-from datetime import date
-from decimal import Decimal
-
 import pytest
-from django.contrib.auth import get_user_model
-from rest_framework.authtoken.models import Token
-from rest_framework.test import APIClient
 
-from garage.models import MaintenanceLog, Part, Tag, Vehicle
+from garage.models import Tag
 
-User = get_user_model()
+from .helpers import as_user, make_garage
+
 # In the order make_garage() returns its records.
 ENDPOINTS = ("vehicles", "parts", "maintenance-logs")
-
-
-@pytest.fixture
-def api_client():
-    return APIClient()
-
-
-@pytest.fixture
-def owner(db):
-    return User.objects.create_user(username="wrxowner", password="brake-fluid-2026")
-
-
-def make_garage(user, vin):
-    """One vehicle with one part and one maintenance log, all owned by `user`."""
-    vehicle = Vehicle.objects.create(owner=user, vin=vin, year=2003, make="HONDA", model="Accord")
-    part = Part.objects.create(vehicle=vehicle, name="Intake", price=Decimal("250.00"))
-    log = MaintenanceLog.objects.create(
-        vehicle=vehicle,
-        service="Oil change",
-        date=date(2026, 11, 2),
-        mileage=84210,
-        cost=Decimal("59.99"),
-    )
-    return vehicle, part, log
-
-
-def as_user(client, user):
-    token, _ = Token.objects.get_or_create(user=user)
-    client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
-    return client
 
 
 def test_token_from_credentials_opens_the_api_and_missing_or_bad_tokens_get_401(api_client, owner):
@@ -66,9 +31,9 @@ def test_token_from_credentials_opens_the_api_and_missing_or_bad_tokens_get_401(
 
 @pytest.mark.parametrize("endpoint", ENDPOINTS)
 def test_lists_show_only_the_callers_records_and_other_users_ids_are_404(
-    api_client, owner, endpoint
+    api_client, owner, other_user, endpoint
 ):
-    other = User.objects.create_user(username="someoneelse", password="brake-fluid-2026")
+    other = other_user
     mine = dict(zip(ENDPOINTS, make_garage(owner, "1HGCM82693A004176"), strict=True))
     theirs = dict(zip(ENDPOINTS, make_garage(other, "1HGCM82693A004176"), strict=True))
     as_user(api_client, owner)
@@ -104,15 +69,6 @@ def test_tags_list_the_global_set_and_parts_and_logs_show_tag_ids(api_client, ow
 @pytest.mark.parametrize("endpoint", [*ENDPOINTS, "tags"])
 def test_every_endpoint_needs_a_token(api_client, db, endpoint):
     assert api_client.get(f"/api/{endpoint}/").status_code == 401
-
-
-@pytest.mark.parametrize("endpoint", ENDPOINTS)
-def test_endpoints_are_read_only_in_this_phase(api_client, owner, endpoint):
-    records = dict(zip(ENDPOINTS, make_garage(owner, "1HGCM82693A004176"), strict=True))
-    as_user(api_client, owner)
-
-    assert api_client.post(f"/api/{endpoint}/", {}).status_code == 405
-    assert api_client.delete(f"/api/{endpoint}/{records[endpoint].pk}/").status_code == 405
 
 
 def test_records_never_expose_the_owner_or_a_direct_receipt_file(api_client, owner):

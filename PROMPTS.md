@@ -28,6 +28,81 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Phase 12 (API writes, status action, budget endpoint and demo script)
+
+### Prompts
+1. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 12`
+2. Yes go ahead
+3. Yes make it pass
+4. Yes move onto behavior 2
+5. Yes make it pass
+6. Yes go onto behavior 3
+7. Yes make it pass
+8. Yes go ahead and finish the rest of the phase
+9. Okay it passed, now please update CLAUDE.md with the new writable API rules. Then, write this session log to PROMPTS.md according to its instruction.
+
+### Summary
+- **Outcome:** Made the internal API writable, added the part status
+  action and the vehicle budget endpoint, and wrote a demo script.
+  - **Writes** (`api/views.py`, `api/serializers.py`):
+    - The vehicle, part and maintenance-log viewsets are now full
+      `ModelViewSet`s; tags stay read-only.
+    - A new vehicle's owner comes from the token (`perform_create`).
+    - VINs are uppercased, checked with the web form's `VIN_PATTERN`,
+      and must be unique in the caller's garage.
+    - `OwnVehicleField` limits `vehicle` on parts and logs to the
+      caller's vehicles, so creating or moving a record onto another
+      user's vehicle gets a 400 that looks like a nonexistent ID.
+    - Negative prices, costs and budgets are rejected through the
+      existing model validators.
+  - **Status:** `status` and `replaces` are read-only on parts.
+    `POST /api/parts/<pk>/status/` calls `Part.change_status()` and
+    turns a rejected transition into a 400 under `status`.
+  - **Budget:** `GET /api/vehicles/<pk>/budget/` serializes
+    `garage.budget.budget_for()` (no budget math in the API), with
+    null Available figures when there's no budget.
+  - **Demo script:** `scripts/api_demo.py` uses only the standard
+    library. It gets a token, lists vehicles, adds a part, orders it,
+    shows a disallowed change being rejected with 400, prints the
+    budget, and can delete the part with `--cleanup`.
+  - **Tests:** 159 in total.
+    - Shared API fixtures moved to `api/tests/conftest.py` and
+      `helpers.py`.
+    - `test_write_api.py` has the three TDD behaviors (owner-safe
+      writes and per-owner VINs; status only through the status
+      action; the $1,000 / $700 / $400 budget scenario plus no budget
+      and a cross-user 404) and tests for negative money, bad VINs,
+      update and delete, cascade delete, tags by ID and read-only
+      `replaces`.
+    - `test_demo_script.py` runs the demo against pytest-django's
+      `live_server`.
+    - The Phase 11 "endpoints are read-only" test was removed because
+      this phase replaces that behavior.
+  - **Checks:** Ruff check and format, `manage.py check` and
+    `makemigrations --check` are clean. The user verified the phase by
+    hand and it passed.
+  - CLAUDE.md now has an "Internal API rules" section, the demo
+    command, and `scripts/` in the project layout.
+- **Deviations:** None. All three proposed TDD behaviors were approved
+  unchanged, and every RED test was approved as written.
+- **Sideways:**
+  - To get each RED on an assertion instead of a missing route, the
+    viewsets were made writable first and a stub `budget` action
+    returning `{}` was added before the budget test; both were
+    disclosed at the RED step.
+  - Making `replaces` read-only was not in the plan: while making
+    behavior 1 pass, the agent noticed a script could link a part to
+    another user's part through it, and closed the gap in the
+    finishing step.
+  - An inline Python edit used `open()` without an encoding and failed
+    on a `−` character under Windows cp1252. The failed write left
+    `api/tests/test_demo_script.py` empty; this was caught by checking
+    the file and it was rewritten in full. The demo script's output
+    was then switched to plain ASCII (`-$100.00`, `n/a`) so it can't
+    crash in a non-UTF-8 console.
+  - The full test suite took about 2 minutes 40 seconds on this
+    OneDrive folder.
+
 ## 2026-12-10 — Phase 11 (API token auth and read access)
 
 ### Prompts
