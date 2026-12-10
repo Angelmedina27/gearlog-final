@@ -38,6 +38,8 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django_tailwind_cli",
+    "rest_framework",
+    "rest_framework.authtoken",
     "accounts",
     "garage",
     "api",
@@ -142,3 +144,10 @@ MAILERS = {
     },
 }
 TAILWIND_CLI_DAISY_UI_SOURCE = "plugin"
+
+# Internal API: token auth only, so a missing or bad token gets 401 (not 403), and every
+# endpoint requires a logged-in token user.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.TokenAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+}

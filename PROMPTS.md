@@ -28,6 +28,74 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Phase 11 (API token auth and read access)
+
+### Prompts
+1. `/implement @prd/gearlog.md @plans/gearlog.md implement Phase 11`
+2. Yes go ahead with those three
+3. Yes make it pass
+4. Yes go onto behavior 2
+5. Yes make it pass
+6. Yes go ahead
+7. Yes make it pass
+8. Yes go ahead and finish
+9. It passed, Write this session log to PROMPTS.md according to its instruction.
+
+### Summary
+- **Outcome:** Added a read-only internal API built on Django REST
+  Framework (`djangorestframework` 3.18.3, added with `uv add`).
+  - **Settings.**
+    - `rest_framework` and `rest_framework.authtoken` are installed, and
+      `/api/` is routed to `api.urls` (namespace `api`).
+    - `REST_FRAMEWORK` sets `TokenAuthentication` as the only
+      authentication class and `IsAuthenticated` as the default
+      permission. Because of this, a missing or bad token gets 401 (not
+      403), and a session login does not open the API.
+    - `migrate` was run on the dev database to add the token table.
+  - **Endpoints** (`api/urls.py`, `api/views.py`, `api/serializers.py`):
+    - `POST /api/token/` uses DRF's `obtain_auth_token`.
+    - A `DefaultRouter` registers read-only viewsets for `vehicles`
+      (filtered on `owner`), `parts` and `maintenance-logs` (both
+      filtered on `vehicle__owner`, with tags prefetched) and `tags`
+      (the whole global list).
+    - Another user's record is not in the filtered queryset, so its
+      detail URL returns 404.
+    - Serializers show related records as IDs (`vehicle`, `replaces`,
+      `tags`). They never include `owner` or the receipt file path.
+  - **Tests.** `api/tests/test_read_api.py` has 13 tests, 155 in total:
+    - the three TDD behaviors (token issue and 401s; ownership
+      scoping and cross-user 404s for all three record types; the
+      global tag list and tag IDs on parts and logs);
+    - 401 without a token on every endpoint, including tags;
+    - 405 for POST and DELETE while the API is read-only;
+    - no `owner` or `receipt` field in responses.
+  - **Checks.** Ruff check and format, `manage.py check` and
+    `makemigrations --check` are clean. The user verified the API by
+    hand with PowerShell `Invoke-RestMethod` (token, scoping, 404, bad
+    token).
+- **Deviations:** None. All three proposed TDD behaviors were approved
+  unchanged, and every RED test was approved as written.
+- **Sideways:**
+  - Slow commands on this OneDrive folder:
+    - `uv add` and the first pytest run went past the 2-minute command
+      timeout and finished in the background.
+    - A Monitor call failed because its tool schema had not been
+      loaded. The agent waited for the background-task notification
+      instead.
+    - That first run piped pytest through `tail`, so it reported exit
+      code 0 even though the test failed. The real result (`1 failed`,
+      `assert 404 == 200`) was read from the output.
+  - Behavior 2's vehicles case was already green before its step,
+    because behavior 1's vehicle endpoint already filtered by owner.
+    Only the parts and logs cases were truly RED, and the agent said so.
+  - Tags were left out of the serializers in behavior 2 on purpose, so
+    that behavior 3 would really start RED.
+  - Ruff flagged `zip()` without `strict=` (B905) in the behavior 2
+    test and a too-long docstring (E501). Both were fixed
+    mechanically, and the test's assertions were unchanged.
+  - The 405 read-only test is meant for this phase only. Phase 12 will
+    replace it when the endpoints become writable.
+
 ## 2026-12-09 — Phase 10 (History page)
 
 ### Prompts
